@@ -571,79 +571,149 @@ fun ShowDetailScreen(show: Show) {
         }
     }
 
+    val trailer by androidx.compose.runtime.produceState<String?>(null, meta?.tmdbId) {
+        val id = meta?.tmdbId
+        value = if (id == null) null else Tmdb.trailerKey(false, id)
+    }
+    val creator = info.firstOrNull { it.first == "Regisseur" }?.second
+    val country = info.firstOrNull { it.first == "Productielanden" }?.second?.substringBefore(",")
+    val lang = info.firstOrNull { it.first == "Oorspronkelijke taal" }?.second
+    val studios = info.firstOrNull { it.first == "Uitgever" }?.second?.split(",")?.map { it.trim() }.orEmpty()
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scrolled = state.firstVisibleItemIndex > 0
+    val dim by androidx.compose.animation.core.animateFloatAsState(if (scrolled) 0.66f else 0f, androidx.compose.animation.core.tween(300), label = "dim")
+
     Box(Modifier.fillMaxSize()) {
         Backdrop(meta?.backdrop ?: show.cover)
-        Column(Modifier.fillMaxSize()) {
-            Column(Modifier.padding(start = 64.dp, top = 56.dp)) {
-                TitleBlock(meta, title, line)
-                Overview(overview) { showMore = true }
-                Spacer(Modifier.height(28.dp))
-                val eps = episodes
-                val firstEp = eps?.firstOrNull()
-                val resumeEp = resume?.let { r -> eps?.firstOrNull { "ep:${it.id}" == r.key } }
-                if (resume != null && resumeEp != null) {
-                    PlayButton(Modifier.focusRequester(focus), label = "Hervat ${resume.subtitle}") { playEpisode(resumeEp, resume.positionMs) }
-                    Box(
-                        Modifier
-                            .padding(top = 6.dp, start = 12.dp)
-                            .width(190.dp)
-                            .height(4.dp)
-                            .background(Color(0x55FFFFFF), RoundedCornerShape(2.dp)),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(resume.positionMs.toFloat() / resume.durationMs)
-                                .background(Color.White, RoundedCornerShape(2.dp)),
-                        )
+        Box(Modifier.fillMaxSize().background(Color(0xFF0B1115).copy(alpha = dim)))
+        androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+            item {
+                Box(Modifier.fillParentMaxHeight().fillMaxWidth()) {
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 40.dp).width(760.dp)) {
+                        if (meta?.logo != null) {
+                            AsyncImage(
+                                model = meta.logo,
+                                contentDescription = title,
+                                contentScale = ContentScale.Fit,
+                                alignment = Alignment.CenterStart,
+                                modifier = Modifier.height(120.dp).width(440.dp),
+                            )
+                        } else {
+                            Text(title, fontSize = 52.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        val eps = episodes
+                        val firstEp = eps?.firstOrNull()
+                        val resumeEp = resume?.let { r -> eps?.firstOrNull { "ep:${it.id}" == r.key } }
+                        Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (resume != null && resumeEp != null) {
+                                PlayButton(Modifier.focusRequester(focus), label = "Hervat ${resume.subtitle}") { playEpisode(resumeEp, resume.positionMs) }
+                            } else if (firstEp != null) {
+                                PlayButton(Modifier.focusRequester(focus), label = "Afspelen S${firstEp.season} · E${firstEp.number}") { playEpisode(firstEp) }
+                            } else if (show.id.startsWith("tmdb:")) {
+                                Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
+                            }
+                            if (trailer != null) {
+                                FocusSurface(
+                                    onClick = {
+                                        runCatching {
+                                            Repo.appContext.startActivity(
+                                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$trailer"))
+                                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.size(56.dp),
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    container = Color(0x66000000),
+                                    focusedContainer = Color.White,
+                                    focusedContent = Color.Black,
+                                    focusedScale = 1.1f,
+                                    showBorder = false,
+                                ) {
+                                    Icon(Icons.Outlined.VideoLibrary, contentDescription = "Trailer", modifier = Modifier.align(Alignment.Center).size(26.dp))
+                                }
+                            }
+                        }
+                        if (resume != null && resumeEp != null) {
+                            Box(Modifier.padding(top = 10.dp, start = 16.dp).width(200.dp).height(4.dp).background(Color(0x55FFFFFF), RoundedCornerShape(2.dp))) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(resume.positionMs.toFloat() / resume.durationMs).background(Color.White, RoundedCornerShape(2.dp)))
+                            }
+                        }
+                        if (creator != null) Text("Regisseur: $creator", fontSize = 19.sp, modifier = Modifier.padding(top = 18.dp, start = 4.dp))
+                        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ScoreBadge("IMDb", meta?.imdb, Color(0xFFF5C518))
+                            ScoreBadge("RT", meta?.rt?.toDouble(), Color(0xFFFA320A), percent = true)
+                            ScoreBadge("TMDB", meta?.rating?.takeIf { it > 0 }, Color(0xFF5AB0E0))
+                        }
+                        Overview(overview) { showMore = true }
+                        val l1 = listOfNotNull(meta?.genres?.take(2)?.joinToString(", ")?.ifBlank { null }, meta?.year ?: cleaned.year).joinToString("  •  ")
+                        if (l1.isNotEmpty()) Text(l1, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp, start = 4.dp))
+                        val l2 = listOfNotNull(meta?.seasons?.let { if (it == 1) "1 seizoen" else "$it seizoenen" }, country, lang?.take(2)?.uppercase()).joinToString("  •  ")
+                        if (l2.isNotEmpty()) Text(l2, fontSize = 18.sp, color = Color(0xFFD6DDD6), modifier = Modifier.padding(top = 4.dp, start = 4.dp))
                     }
-                } else if (firstEp != null) {
-                    PlayButton(Modifier.focusRequester(focus), label = "Afspelen S${firstEp.season} · E${firstEp.number}") { playEpisode(firstEp) }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            val seriesTabs = seasons.map { "s$it" to "Seizoen $it" } + buildList {
-                if (cast.isNotEmpty()) add("cast" to "Cast")
-                if (info.isNotEmpty()) add("info" to "Informatie")
-                if (similar.isNotEmpty()) add("similar" to "Vergelijkbaar")
-            }
-            val activeKey = extra ?: "s$season"
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 64.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(seriesTabs) { (key, label) ->
-                    DetailTab(label, key == activeKey) {
-                        if (key.startsWith("s") && key.drop(1).toIntOrNull() != null) {
-                            extra = null
-                            season = key.drop(1).toInt()
-                        } else {
-                            extra = key
+            item {
+                Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 56.dp)) {
+                    val seriesTabs = seasons.map { "s$it" to "Seizoen $it" } + buildList {
+                        if (cast.isNotEmpty()) add("cast" to "Maker en cast")
+                        if (similar.isNotEmpty()) add("similar" to "Vergelijkbare titels")
+                        if (info.isNotEmpty()) add("info" to "Informatie")
+                    }
+                    val activeKey = extra ?: "s$season"
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 56.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(seriesTabs) { (key, label) ->
+                            DetailTab(label, key == activeKey) {
+                                if (key.startsWith("s") && key.drop(1).toIntOrNull() != null) {
+                                    extra = null
+                                    season = key.drop(1).toInt()
+                                } else {
+                                    extra = key
+                                }
+                            }
                         }
                     }
-                }
-            }
-            Box(Modifier.fillMaxWidth().height(300.dp).background(ShelfColor)) {
-                val eps = episodes
-                when {
-                    extra == "cast" -> LazyRow(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 64.dp, vertical = 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(22.dp),
-                    ) { items(cast) { c -> CastCard(c) } }
-                    extra == "info" -> InfoRow(info)
-                    extra == "similar" -> SimilarRow(emptyList(), similar)
-                    error != null -> EmptyState(error.orEmpty())
-                    eps == null -> EmptyState("Afleveringen laden…")
-                    else -> LazyRow(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 64.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    ) {
-                        items(eps.filter { it.season == season }, key = { it.id }) { ep ->
-                            val progress = Repo.continueWatching.firstOrNull { it.key == "ep:${ep.id}" }
-                            EpisodeCard(ep, epMeta[ep.number], progress?.let { it.positionMs.toFloat() / it.durationMs }) {
-                                playEpisode(ep, progress?.positionMs ?: 0L)
+                    Box(Modifier.fillMaxWidth().height(290.dp)) {
+                        val eps = episodes
+                        when {
+                            extra == "cast" -> LazyRow(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 64.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                            ) { items(cast) { c -> CastCard(c) } }
+                            extra == "info" -> InfoRow(info)
+                            extra == "similar" -> SimilarRow(emptyList(), similar)
+                            error != null -> EmptyState(error.orEmpty())
+                            eps == null -> EmptyState("Afleveringen laden…")
+                            else -> LazyRow(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 64.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            ) {
+                                items(eps.filter { it.season == season }, key = { it.id }) { ep ->
+                                    val progress = Repo.continueWatching.firstOrNull { it.key == "ep:${ep.id}" }
+                                    EpisodeCard(ep, epMeta[ep.number], progress?.let { it.positionMs.toFloat() / it.durationMs }) {
+                                        playEpisode(ep, progress?.positionMs ?: 0L)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (studios.isNotEmpty()) {
+                        Text("Productie", fontSize = 26.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 64.dp, top = 12.dp))
+                        Row(Modifier.padding(start = 64.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            studios.forEach { st ->
+                                FocusSurface(
+                                    onClick = {},
+                                    shape = RoundedCornerShape(10.dp),
+                                    container = Color(0x33FFFFFF),
+                                    focusedContainer = Color(0x66FFFFFF),
+                                    focusedScale = 1.04f,
+                                    showBorder = false,
+                                ) { Text(st, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) }
                             }
                         }
                     }
