@@ -365,8 +365,11 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
     val color = colorFor(avatar)
     val preview = Profile("", name, color, kids, avatar)
     val shown = if (group == null) all else AvatarGroups.firstOrNull { it.first == group }?.second.orEmpty()
+    var saved by remember { mutableStateOf(false) }
     fun save() {
+        if (saved) return
         if (name.isBlank()) { missing = true; return }
+        saved = true
         if (profile == null) Repo.addProfile(name, color, kids, avatar) else Repo.updateProfile(profile, name, color, kids, avatar)
         onClose()
     }

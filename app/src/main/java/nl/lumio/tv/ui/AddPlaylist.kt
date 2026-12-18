@@ -142,6 +142,9 @@ private fun AddPlaylistForm(type: String, onClose: () -> Unit) {
     var m3u by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
+    // Eén playlist per keer toevoegen: opnieuw drukken (ook na een fout) werkt dezelfde playlist bij in plaats van een nieuwe te maken.
+    var createdId by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
     val tint = when (type) { "xtream" -> Color(0xFF4DB391); "webdav" -> Color(0xFFA25C95); else -> Color(0xFF4DB4DE) }
     val tag = when (type) { "xtream" -> "Xtream"; "webdav" -> "DAV"; else -> "M3U" }
     val title = when (type) { "xtream" -> "Xtream"; "webdav" -> "WebDAV"; else -> "M3U" }
@@ -177,11 +180,15 @@ private fun AddPlaylistForm(type: String, onClose: () -> Unit) {
                 val nm = name.trim().ifBlank { "Mijn playlist" }
                 val ok = when (type) { "xtream" -> server.isNotBlank() && user.isNotBlank(); "webdav" -> server.isNotBlank(); else -> m3u.isNotBlank() }
                 if (!ok) { failed = true; status = "Vul eerst de gegevens in."; return@onClick }
-                Repo.saveSource(Source(type, server.trim(), user.trim(), pass, m3u.trim(), nm, Repo.newSourceId().also { Repo.editingId = it }))
+                if (busy) return@onClick
+                busy = true
+                val sid = createdId ?: Repo.newSourceId().also { createdId = it; Repo.editingId = it }
+                Repo.saveSource(Source(type, server.trim(), user.trim(), pass, m3u.trim(), nm, sid))
                 failed = false
                 status = "Verbinden…"
                 scope.launch {
                     Repo.load()
+                    busy = false
                     if (Repo.error == null) {
                         status = "Playlist toegevoegd"
                         onClose()
