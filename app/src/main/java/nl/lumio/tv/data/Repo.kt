@@ -13,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -99,6 +100,7 @@ object Repo {
         syncStart("TV-gids bijwerken")
         try {
             epgCache.clear()
+            epgFailed.clear()
             val chunks = catalog.channels.take(60).chunked(6)
             coroutineScope {
                 chunks.forEachIndexed { i, grp ->
@@ -284,13 +286,37 @@ object Repo {
 
     fun deleteProfile(p: Profile) {
         profiles.removeAll { it.id == p.id }
-        prefs.edit().remove("progress_${p.id}").remove("recent_${p.id}").apply()
+        prefs.edit().apply { prefs.all.keys.filter { it.endsWith("_" + p.id) }.forEach { remove(it) } }.apply()
         if (activeProfile?.id == p.id) {
             activeProfile = null
             continueWatching.clear()
             recentChannelIds.clear()
         }
         saveProfiles()
+    }
+
+    /** Maakt een kopie van een profiel met al zijn instellingen, voortgang, favorieten en indeling. */
+    fun duplicateProfile(p: Profile): Profile {
+        val copy = Profile((System.currentTimeMillis() + 1).toString(), (p.name + " kopie").take(20), p.color, p.kids, p.avatar)
+        val suffix = "_" + p.id
+        val ed = prefs.edit()
+        prefs.all.forEach { (k, v) ->
+            if (k.endsWith(suffix)) {
+                val nk = k.removeSuffix(suffix) + "_" + copy.id
+                when (v) {
+                    is String -> ed.putString(nk, v)
+                    is Boolean -> ed.putBoolean(nk, v)
+                    is Int -> ed.putInt(nk, v)
+                    is Long -> ed.putLong(nk, v)
+                    is Float -> ed.putFloat(nk, v)
+                }
+            }
+        }
+        ed.apply()
+        layouts.keys.filter { it.endsWith(suffix) }.forEach { k -> layouts[k.removeSuffix(suffix) + "_" + copy.id] = layouts[k].orEmpty() }
+        profiles += copy
+        saveProfiles()
+        return copy
     }
 
     /** Kiest een profiel en laadt zijn eigen "Verder kijken" en recente zenders. */
@@ -557,25 +583,35 @@ object Repo {
         loadTrending()
     }
 
-    suspend fun epg(channel: Channel, limit: Int = 3): List<EpgItem> = withContext(Dispatchers.IO) {
+    /** Maximaal een paar gids-aanvragen tegelijk; anders raakt de server (en de tv) overbelast bij een lange zenderlijst. */
+    private val epgGate = kotlinx.coroutines.sync.Semaphore(3)
+    private val epgFailed = ConcurrentHashMap<String, Long>()
+
+    suspend fun epg(channel: Channel, limit: Int = 3): List<EpgItem> {
         val key = channel.id + ":" + limit
         val now = System.currentTimeMillis()
-        epgCache[key]?.let { (t, v) -> if (now - t < 5 * 60_000) return@withContext v }
-        try {
-            val api = apis[sourceOf(channel.id)]
-            val id = rawId(channel.id)
-            // Voor de TV-gids de hele dag ophalen; lukt dat niet, dan de korte gids met een groot aantal.
-            val v = if (limit > 8) {
-                runCatching { api?.fullEpg(id) }.getOrNull().orEmpty().ifEmpty { api?.shortEpg(id, limit).orEmpty() }
-            } else {
-                api?.shortEpg(id, limit).orEmpty()
+        epgCache[key]?.let { (t, v) -> if (now - t < 15 * 60_000) return v }
+        epgFailed[key]?.let { if (now - it < 60_000) return emptyList() }
+        // Wachtende aanvragen van zenders die al uit beeld zijn gescrold worden hier geannuleerd.
+        return epgGate.withPermit {
+            epgCache[key]?.let { (t, v) -> if (System.currentTimeMillis() - t < 15 * 60_000) return@withPermit v }
+            withContext(Dispatchers.IO) {
+                try {
+                    val v = apis[sourceOf(channel.id)]?.shortEpg(rawId(channel.id), limit).orEmpty()
+                    if (v.isNotEmpty()) {
+                        if (epgCache.size > 250) epgCache.keys.take(100).forEach { epgCache.remove(it) }
+                        epgCache[key] = System.currentTimeMillis() to v
+                    } else {
+                        epgFailed[key] = System.currentTimeMillis()
+                    }
+                    v
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    epgFailed[key] = System.currentTimeMillis()
+                    emptyList()
+                }
             }
-            if (v.isNotEmpty()) epgCache[key] = now to v
-            v
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            emptyList()
         }
     }
 
@@ -603,7 +639,7 @@ object Repo {
             val c = TitleCleaner.clean(rawName)
             val m = Tmdb.lookup(movie, c.title, c.year) ?: return
             metas[key] = m.copy(imdbId = cur.imdbId ?: m.imdbId, imdb = cur.imdb ?: m.imdb, rt = cur.rt ?: m.rt)
-            persistMetaCache()
+            withContext(Dispatchers.IO) { persistMetaCache() }
         } finally {
             upgrading.remove(key)
         }
@@ -619,7 +655,7 @@ object Repo {
             val c = TitleCleaner.clean(rawName)
             val m = Tmdb.lookup(movie, c.title, c.year)
             if (m != null) metas[key] = m else misses.add(key)
-            if (++unsaved >= 25) persistMetaCache()
+            if (++unsaved >= 25) withContext(Dispatchers.IO) { persistMetaCache() }
         } finally {
             inflight.remove(key)
         }

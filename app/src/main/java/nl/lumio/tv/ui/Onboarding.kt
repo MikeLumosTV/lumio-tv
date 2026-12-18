@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.tv.material3.LocalContentColor
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,9 +23,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -173,15 +177,23 @@ fun WelcomeScreen() {
 
 /** Avatars om uit te kiezen, per groep. De kleur volgt de plek in de lijst. */
 private val AvatarGroups = listOf(
-    "Dieren" to listOf("🐻", "🐮", "🐷", "🦉", "🐘", "🦊", "🐼", "🐨", "🦁", "🐯", "🐸", "🐵", "🐰", "🐶", "🐱", "🦄"),
-    "Gezichten" to listOf("😀", "😎", "🤓", "🥳", "😇", "🤠", "🧐", "😺", "🤖", "👻", "🧙", "🦸"),
-    "Overig" to listOf("🚀", "⚽", "🎮", "🎬", "🍿", "🎸", "🌈", "⭐", "🔥", "💎", "🌙", "🍀"),
+    "Film" to listOf("🎬", "🍿", "🎥", "🎭", "🏆", "📺", "🎤", "🎧", "📼", "🎦", "🌟", "🎩"),
+    "Helden" to listOf("🦸", "🦹", "🥷", "🧙", "🧛", "🧞", "🧜", "🤠", "👮", "🧝", "🧚", "🤴"),
+    "Monsters" to listOf("👻", "🧟", "👽", "🤖", "🦖", "🐉", "💀", "🎃", "🐺", "🦇", "🦈", "👹"),
+    "Genres" to listOf("🚀", "😂", "😱", "💘", "🚗", "🌊", "🧸", "🎸", "🔍", "🌴", "🏰", "🎪"),
+)
+
+private fun avatarBrush(c: Color) = Brush.linearGradient(
+    listOf(androidx.compose.ui.graphics.lerp(c, Color.White, 0.22f), androidx.compose.ui.graphics.lerp(c, Color.Black, 0.38f)),
 )
 
 /** Rondje met de gekozen avatar, of de beginletter als er nog geen avatar is. */
 @Composable
 fun ProfileAvatar(p: Profile?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).background(p?.tint() ?: Color(0xFF8A6A4A), CircleShape), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.size(size).clip(CircleShape).background(avatarBrush(p?.tint() ?: Color(0xFF8A6A4A))),
+        contentAlignment = Alignment.Center,
+    ) {
         val glyph = p?.avatar?.ifBlank { null } ?: (p?.name?.take(1)?.uppercase() ?: "L")
         Text(glyph, fontSize = (size.value * 0.46f).sp, fontWeight = FontWeight.Bold)
     }
@@ -190,10 +202,13 @@ fun ProfileAvatar(p: Profile?, size: androidx.compose.ui.unit.Dp, modifier: Modi
 @Composable
 fun ProfileScreen() {
     var editing by remember { mutableStateOf<Profile?>(null) }
+    var menu by remember { mutableStateOf<Profile?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(Repo.profiles.isEmpty()) }
     val editorOpen = creating || editing != null
-    val canLeave = Repo.activeProfile != null && !editorOpen
+    val canLeave = Repo.activeProfile != null && !editorOpen && menu == null
     BackHandler(enabled = canLeave) { Repo.profilePicked = true }
+    BackHandler(enabled = menu != null) { menu = null; confirmDelete = false }
 
     Box(Modifier.fillMaxSize()) {
         if (!editorOpen) {
@@ -210,7 +225,7 @@ fun ProfileScreen() {
                             p = p,
                             label = p.name,
                             primary = i == 0,
-                            onLong = { editing = p },
+                            onLong = { menu = p; confirmDelete = false },
                         ) {
                             Repo.selectProfile(p)
                             Nav.stack.clear()
@@ -235,6 +250,60 @@ fun ProfileScreen() {
                 creating = false
                 editing = null
             }
+        }
+        val m = menu
+        if (m != null && !editorOpen) {
+            Box(Modifier.fillMaxSize().background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier
+                        .width(420.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color(0xFF1A1D1F))
+                        .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(28.dp))
+                        .padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ProfileAvatar(m, 96.dp)
+                    Text(m.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+                    MenuAction("Bewerken", Icons.Outlined.Edit) { editing = m; menu = null }
+                    if (Repo.profiles.size < MAX_PROFILES) {
+                        MenuAction("Dupliceren", Icons.Outlined.ContentCopy) {
+                            Repo.duplicateProfile(m)
+                            menu = null
+                        }
+                    }
+                    if (Repo.profiles.size > 1) {
+                        MenuAction(if (confirmDelete) "Zeker weten? Druk nogmaals" else "Verwijderen", Icons.Outlined.Delete, danger = true) {
+                            if (confirmDelete) {
+                                Repo.deleteProfile(m)
+                                menu = null
+                                confirmDelete = false
+                            } else confirmDelete = true
+                        }
+                    }
+                    MenuAction("Sluiten", null) { menu = null; confirmDelete = false }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, danger: Boolean = false, onClick: () -> Unit) {
+    FocusSurface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        container = Color(0x1FFFFFFF),
+        focusedContainer = Color.White,
+        focusedContent = if (danger) Color(0xFFC62828) else Color.Black,
+        focusedScale = 1.03f,
+        showBorder = false,
+    ) {
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = if (danger) Color(0xFFFF8A80) else LocalContentColor.current)
+            Text(label, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = if (danger) Color(0xFFFF8A80) else Color.Unspecified)
         }
     }
 }
@@ -280,15 +349,21 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
             onClose()
         }
     }
+    val panel = RoundedCornerShape(32.dp)
     Column(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 56.dp, vertical = 44.dp)
-            .background(Color(0x1FFFFFFF), RoundedCornerShape(28.dp))
-            .padding(32.dp),
+            .padding(horizontal = 64.dp, vertical = 40.dp)
+            .clip(panel)
+            .background(Color(0x99000000))
+            .border(1.dp, Color(0x26FFFFFF), panel)
+            .padding(horizontal = 44.dp, vertical = 32.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (profile == null) "Profiel maken" else "Profiel bewerken", fontSize = 32.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(if (profile == null) "Profiel maken" else "Profiel bewerken", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text("Kies een avatar en geef je profiel een naam", fontSize = 18.sp, color = Color(0xFFB8C0C4), modifier = Modifier.padding(top = 4.dp))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (profile != null && Repo.profiles.size > 1) {
                     EditorButton("Verwijderen", primary = false, danger = true) {
@@ -300,50 +375,69 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
                 EditorButton(if (profile == null) "Maken" else "Bewaren", primary = true) { save() }
             }
         }
-        Row(Modifier.padding(top = 28.dp).fillMaxWidth()) {
-            Column(Modifier.width(330.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                ProfileAvatar(preview, 140.dp)
-                Text("Profielnaam", fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 14.dp, bottom = 10.dp))
+        Box(Modifier.padding(top = 22.dp).fillMaxWidth().height(1.dp).background(Color(0x22FFFFFF)))
+        Row(Modifier.padding(top = 26.dp).fillMaxWidth()) {
+            Column(Modifier.width(340.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(196.dp).border(3.dp, Color(0x44FFFFFF), CircleShape).padding(9.dp), contentAlignment = Alignment.Center) {
+                    ProfileAvatar(preview, 172.dp)
+                }
+                Text(
+                    name.ifBlank { "Jouw naam" },
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (name.isBlank()) Color(0xFF8A9499) else Color.White,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 14.dp),
+                )
                 Field("Profielnaam", name) { name = it.take(20) }
                 FocusSurface(
                     onClick = { kids = !kids },
-                    modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.padding(top = 14.dp).fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
                     container = Color(0x22FFFFFF),
                     focusedContainer = Color.White,
                     focusedContent = Color.Black,
                     focusedScale = 1.02f,
                     showBorder = false,
                 ) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Kinderprofiel", fontSize = 20.sp, modifier = Modifier.weight(1f))
+                    Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Kinderprofiel", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                            Text("Voor jonge kijkers", fontSize = 14.sp, color = LocalContentColor.current.copy(alpha = 0.6f))
+                        }
                         AndroidSwitch(kids)
                     }
                 }
             }
-            Box(Modifier.padding(horizontal = 28.dp).width(1.dp).height(300.dp).background(Color(0x33FFFFFF)))
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Avatar kiezen", fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Box(Modifier.padding(horizontal = 32.dp).width(1.dp).height(380.dp).background(Color(0x22FFFFFF)))
+            Column(Modifier.weight(1f)) {
+                Text("Kies een avatar", fontSize = 22.sp, fontWeight = FontWeight.Medium)
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    listOf<String?>(null) .plus(AvatarGroups.map { it.first }).forEach { g ->
+                    listOf<String?>(null).plus(AvatarGroups.map { it.first }).forEach { g ->
                         val on = g == group
                         FocusSurface(
                             onClick = { group = g },
                             shape = RoundedCornerShape(20.dp),
-                            container = if (on) Color(0x55FFFFFF) else Color(0x22FFFFFF),
+                            container = if (on) Color.White else Color(0x22FFFFFF),
                             focusedContainer = Color.White,
                             focusedContent = Color.Black,
                             focusedScale = 1.05f,
                             showBorder = false,
                         ) {
-                            Text(g ?: "Alle", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp))
+                            Text(
+                                g ?: "Alle",
+                                fontSize = 18.sp,
+                                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                                color = if (on) Color.Black else Color.Unspecified,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                            )
                         }
                     }
                 }
                 androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                     columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(6),
-                    modifier = Modifier.padding(top = 16.dp).height(300.dp).fillMaxWidth(),
-                    contentPadding = PaddingValues(8.dp),
+                    modifier = Modifier.padding(top = 14.dp).height(340.dp).fillMaxWidth(),
+                    contentPadding = PaddingValues(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
@@ -352,16 +446,19 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
                         val c = ProfileColors[all.indexOf(a).coerceAtLeast(0) % ProfileColors.size]
                         FocusSurface(
                             onClick = { avatar = a },
-                            modifier = Modifier.size(76.dp),
+                            modifier = Modifier.size(84.dp),
                             shape = CircleShape,
-                            container = c,
-                            focusedContainer = c,
+                            container = Color.Transparent,
+                            focusedContainer = Color.Transparent,
                             focusedScale = 1.12f,
                         ) {
-                            Text(a, fontSize = 36.sp, modifier = Modifier.align(Alignment.Center))
+                            Box(Modifier.fillMaxSize().clip(CircleShape).background(avatarBrush(c)), contentAlignment = Alignment.Center) {
+                                Text(a, fontSize = 40.sp)
+                            }
                             if (a == avatar) {
-                                Box(Modifier.align(Alignment.BottomEnd).size(22.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Outlined.Check, contentDescription = "Gekozen", tint = Color.Black, modifier = Modifier.size(16.dp))
+                                Box(Modifier.fillMaxSize().border(4.dp, Color.White, CircleShape))
+                                Box(Modifier.align(Alignment.BottomEnd).size(26.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Outlined.Check, contentDescription = "Gekozen", tint = Color.Black, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }

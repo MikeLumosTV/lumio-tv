@@ -113,7 +113,7 @@ private fun rememberNowSec(): Long {
 private fun rememberEpg(ch: Channel?): List<EpgItem>? {
     val epg by produceState<List<EpgItem>?>(null, ch?.id) {
         value = null
-        value = if (ch == null) emptyList() else Repo.epg(ch, 48).sortedBy { it.start }
+        value = if (ch == null) emptyList() else Repo.epg(ch, 24).sortedBy { it.start }
     }
     return epg
 }
@@ -177,6 +177,7 @@ fun LiveScreen() {
         }
     }
     Box(Modifier.fillMaxSize()) {
+    LiveBackground(shown?.id ?: folder.key)
     Row(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = sidebar,

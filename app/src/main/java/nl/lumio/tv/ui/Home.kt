@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -50,8 +52,9 @@ import nl.lumio.tv.data.WatchItem
 
 data class Spot(val movie: Boolean, val name: String, val fallback: String?)
 
+/** De schermvullende achtergrond met titelinfo. Staat apart, zodat een andere poster alleen deze laag opnieuw tekent en niet alle rijen. */
 @Composable
-fun HomeScreen() {
+private fun SpotlightLayer() {
     val c = Repo.catalog
     val first = remember(c.movies, Repo.trendingMovies) {
         (Repo.trendingMovies.ifEmpty { c.movies.filter { it.poster != null } }).firstOrNull()
@@ -59,7 +62,7 @@ fun HomeScreen() {
     val featured = remember(c.movies, Repo.trendingMovies) {
         Repo.trendingMovies.ifEmpty { c.movies.filter { it.poster != null }.take(6) }.take(6)
     }
-    // Elke 15 seconden wisselt de slide vanzelf; staat je focus net op een poster, dan wacht hij 25 seconden.
+    // De slide wisselt elke 25 seconden vanzelf; staat je focus net op een poster, dan wacht hij 40 seconden.
     LaunchedEffect(featured) {
         var i = 0
         while (featured.size > 1) {
@@ -80,33 +83,25 @@ fun HomeScreen() {
             spot = target
         }
     }
-    val rows = Repo.rowPrefs("home", rememberRowDefs("home"))
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    // Terwijl je naar een andere rij scrolt, wordt de achtergrond even wazig en zoomt zacht in.
-    // Alleen bij een andere rij (omlaag of omhoog), niet als je naar een andere film in dezelfde rij gaat.
-    var scrolling by remember { mutableStateOf(false) }
-    val firstRow = listState.firstVisibleItemIndex
-    var lastRow by remember { mutableIntStateOf(firstRow) }
-    LaunchedEffect(firstRow) {
-        if (firstRow != lastRow) {
-            lastRow = firstRow
-            scrolling = true
-            delay(700)
-            scrolling = false
-        }
+    val shownSpot = spot
+    if (shownSpot != null) {
+        androidx.compose.animation.Crossfade(
+            targetState = shownSpot,
+            animationSpec = androidx.compose.animation.core.tween(700),
+            label = "spotlight",
+        ) { sp -> SpotlightInfo(sp) }
     }
-    val blurR by androidx.compose.animation.core.animateDpAsState(if (scrolling) 24.dp else 0.dp, androidx.compose.animation.core.tween(380), label = "bgBlur")
-    val zoom by androidx.compose.animation.core.animateFloatAsState(if (scrolling) 1.07f else 1f, androidx.compose.animation.core.tween(600), label = "bgZoom")
+}
+
+@Composable
+fun HomeScreen() {
+    val c = Repo.catalog
+    val rows = Repo.rowPrefs("home", rememberRowDefs("home"))
+    val visibleRows = remember(rows) { rows.filter { it.visible } }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
-        // Schermvullende achtergrond met titelinfo; wisselt zacht mee met de poster waar je op staat.
-        val shownSpot = spot
-        if (shownSpot != null) {
-            androidx.compose.animation.Crossfade(
-                targetState = shownSpot,
-                animationSpec = androidx.compose.animation.core.tween(700),
-                label = "spotlight",
-            ) { sp -> SpotlightInfo(sp, blurR, zoom) }
-        }
+        SpotlightLayer()
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -117,28 +112,30 @@ fun HomeScreen() {
                 .focusGroup(),
             contentPadding = PaddingValues(bottom = 32.dp),
         ) {
-        items(rows.filter { it.visible }, key = { it.id }) { p ->
+        androidx.compose.foundation.lazy.itemsIndexed(visibleRows, key = { _, p -> p.id }) { index, p ->
+          // De rij waar je op staat schuift altijd helemaal naar boven in het vak; de rij erboven verdwijnt dan netjes.
+          Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { runCatching { listState.animateScrollToItem(index) } } }) {
             when (p.id) {
                 "continue" -> if (Repo.continueWatching.isNotEmpty()) {
                     ContentRow("Verder kijken", Repo.continueWatching.toList()) { w -> WatchCard(w) }
                 }
                 "trendingShows" -> if (Repo.trendingShows.isNotEmpty()) {
-                    ContentRow("Trending Series", Repo.trendingShows.withIndex().toList(), chevron = true, onMore = { Nav.open(Overlay.Collection("Trending Series", Repo.trendingShows)) }) { (i, s) ->
+                    ContentRow("Trending Series", remember(Repo.trendingShows) { Repo.trendingShows.withIndex().toList() }, chevron = true, onMore = { Nav.open(Overlay.Collection("Trending Series", Repo.trendingShows)) }) { (i, s) ->
                         ShowPoster(s) { Nav.open(Overlay.ShowDetail(s)) }
                     }
                 }
                 "trendingMovies" -> if (Repo.trendingMovies.isNotEmpty()) {
-                    ContentRow("Trending Films", Repo.trendingMovies.withIndex().toList(), chevron = true, onMore = { Nav.open(Overlay.Collection("Trending Films", Repo.trendingMovies)) }) { (i, m) ->
+                    ContentRow("Trending Films", remember(Repo.trendingMovies) { Repo.trendingMovies.withIndex().toList() }, chevron = true, onMore = { Nav.open(Overlay.Collection("Trending Films", Repo.trendingMovies)) }) { (i, m) ->
                         MoviePoster(m) { Nav.open(Overlay.MovieDetail(m)) }
                     }
                 }
                 "recentMovies" -> if (c.movies.isNotEmpty()) {
-                    ContentRow("Recent toegevoegd · Films", Repo.moviesUnique.take(30), chevron = true, onMore = { Nav.open(Overlay.Collection("Recent toegevoegd · Films", Repo.moviesUnique.take(300))) }) { m ->
+                    ContentRow("Recent toegevoegd · Films", remember(Repo.moviesUnique) { Repo.moviesUnique.take(30) }, chevron = true, onMore = { Nav.open(Overlay.Collection("Recent toegevoegd · Films", Repo.moviesUnique.take(300))) }) { m ->
                         MoviePoster(m) { Nav.open(Overlay.MovieDetail(m)) }
                     }
                 }
                 "recentShows" -> if (c.shows.isNotEmpty()) {
-                    ContentRow("Recent toegevoegd · Series", Repo.showsUnique.take(30), chevron = true, onMore = { Nav.open(Overlay.Collection("Recent toegevoegd · Series", Repo.showsUnique.take(300))) }) { s ->
+                    ContentRow("Recent toegevoegd · Series", remember(Repo.showsUnique) { Repo.showsUnique.take(30) }, chevron = true, onMore = { Nav.open(Overlay.Collection("Recent toegevoegd · Series", Repo.showsUnique.take(300))) }) { s ->
                         ShowPoster(s) { Nav.open(Overlay.ShowDetail(s)) }
                     }
                 }
@@ -165,6 +162,7 @@ fun HomeScreen() {
                     }
                 }
             }
+          }
         }
         item { ManageButton("home") }
         }
@@ -193,7 +191,7 @@ private fun WatchCard(w: WatchItem) {
 }
 
 @Composable
-private fun SpotlightInfo(sp: Spot, blurRadius: androidx.compose.ui.unit.Dp = 0.dp, zoom: Float = 1f) {
+private fun SpotlightInfo(sp: Spot) {
     val meta = rememberMeta(sp.movie, sp.name)
     val cleaned = remember(sp.name) { TitleCleaner.clean(sp.name) }
     val title = if (Repo.sbool("clean_titles", true)) meta?.title ?: cleaned.title else sp.name
@@ -210,11 +208,7 @@ private fun SpotlightInfo(sp: Spot, blurRadius: androidx.compose.ui.unit.Dp = 0.
     var tintRaw by remember(backdropUrl) { mutableStateOf(Color(0xFF060908)) }
     val tint by androidx.compose.animation.animateColorAsState(tintRaw, androidx.compose.animation.core.tween(600), label = "tint")
     Box(Modifier.fillMaxSize().background(tint)) {
-        Box(
-            Modifier.fillMaxSize()
-                .graphicsLayer { scaleX = zoom; scaleY = zoom }
-                .blur(blurRadius, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
-        ) {
+        Box(Modifier.fillMaxSize()) {
             AsyncImage(
                 model = coil.request.ImageRequest.Builder(ctx).data(backdropUrl).size(960, 540).allowHardware(false).crossfade(true).build(),
                 contentDescription = null,
@@ -236,7 +230,7 @@ private fun SpotlightInfo(sp: Spot, blurRadius: androidx.compose.ui.unit.Dp = 0.
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x55000000), 0.3f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to tint.copy(alpha = 0.7f), 1f to tint)))
         }
         Column(
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 396.dp).width(680.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 430.dp).width(680.dp),
             horizontalAlignment = Alignment.Start,
         ) {
             if (meta?.logo != null) {

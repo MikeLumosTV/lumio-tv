@@ -104,12 +104,29 @@ fun AmbientBackground() {
     Crossfade(targetState = url, animationSpec = androidx.compose.animation.core.tween(600), label = "ambient") { u ->
         Box(Modifier.fillMaxSize()) {
             AsyncImage(
-                model = ImageRequest.Builder(ctx).data(u).size(160, 90).crossfade(true).build(),
+                model = ImageRequest.Builder(ctx).data(u).size(16, 9).crossfade(true).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
                 modifier = Modifier.fillMaxSize(),
             )
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x59000000), 1f to Color(0xB3000000))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x80000000), 1f to Color(0xCC000000))))
         }
+    }
+}
+
+/** Achtergrond van Live TV: een rustige kleur die zacht van tint wisselt met de zender of map waar je op staat. */
+@Composable
+fun LiveBackground(seed: String) {
+    val hue = ((seed.hashCode().toLong() and 0x7fffffffL) % 360L).toFloat()
+    val base by androidx.compose.animation.animateColorAsState(Color.hsv(hue, 0.55f, 0.30f), androidx.compose.animation.core.tween(900), label = "liveBase")
+    val glow by androidx.compose.animation.animateColorAsState(Color.hsv((hue + 40f) % 360f, 0.60f, 0.55f), androidx.compose.animation.core.tween(900), label = "liveGlow")
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(Brush.verticalGradient(listOf(base, Color(0xFF070A08))))
+        drawCircle(
+            brush = Brush.radialGradient(listOf(glow.copy(alpha = 0.45f), Color.Transparent), center = Offset(size.width * 0.78f, size.height * 0.18f), radius = size.width * 0.55f),
+            radius = size.width * 0.55f,
+            center = Offset(size.width * 0.78f, size.height * 0.18f),
+        )
     }
 }

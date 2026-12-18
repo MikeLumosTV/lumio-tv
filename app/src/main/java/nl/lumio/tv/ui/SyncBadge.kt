@@ -65,32 +65,40 @@ fun SyncBadge(modifier: Modifier = Modifier) {
         exit = fadeOut(tween(400)) + slideOutVertically(tween(400)) { -it / 2 },
     ) {
         val progress by animateFloatAsState(Repo.syncProgress, tween(350), label = "sync")
-        val spin = rememberInfiniteTransition(label = "spin").animateFloat(
-            0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart), label = "angle",
-        )
+        // Zelfde stijl als de menubalk: donkere pil, ronde voortgang links, naam en percentage rechts.
         Row(
             Modifier
-                .background(Color(0xCC15191C), RoundedCornerShape(26.dp))
-                .padding(start = 12.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
+                .background(Color(0x59000000), RoundedCornerShape(26.dp))
+                .padding(start = 10.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                 if (done) {
-                    Icon(Icons.Outlined.Check, contentDescription = null, tint = Color(0xFF34C759), modifier = Modifier.size(26.dp))
+                    Icon(Icons.Outlined.Check, contentDescription = null, tint = Color(0xFF34C759), modifier = Modifier.size(28.dp))
                 } else {
-                    Canvas(Modifier.size(26.dp).rotate(spin.value)) {
-                        val w = 3.5.dp.toPx()
-                        drawArc(Color(0x33FFFFFF), 0f, 360f, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))
-                        drawArc(Color.White, 0f, (360f * progress).coerceAtLeast(24f), false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+                    Canvas(Modifier.size(30.dp)) {
+                        val w = 4.dp.toPx()
+                        val arcSize = Size(size.width - w, size.height - w)
+                        drawArc(Color(0x33FFFFFF), 0f, 360f, false, Offset(w / 2, w / 2), arcSize, style = Stroke(w))
+                        drawArc(Color.White, -90f, 360f * progress.coerceIn(0.03f, 1f), false, Offset(w / 2, w / 2), arcSize, style = Stroke(w, cap = StrokeCap.Round))
                     }
                 }
             }
             Box(Modifier.width(12.dp))
             Text(
-                if (done) "Bijgewerkt" else "${shown} ${(progress * 100).toInt()}%",
-                fontSize = 17.sp,
+                if (done) "Bijgewerkt" else shown,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Medium,
             )
+            if (!done) {
+                Text(
+                    "${(progress * 100).toInt()}%",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFBFC6C9),
+                    modifier = Modifier.padding(start = 10.dp),
+                )
+            }
         }
     }
 }
@@ -116,8 +124,8 @@ fun ExpiryBadge(modifier: Modifier = Modifier) {
     ) {
         Row(
             Modifier
-                .background(Color(0xCC15191C), RoundedCornerShape(26.dp))
-                .padding(start = 12.dp, end = 20.dp, top = 9.dp, bottom = 9.dp),
+                .background(Color(0x59000000), RoundedCornerShape(26.dp))
+                .padding(start = 10.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(34.dp).background(accent.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {

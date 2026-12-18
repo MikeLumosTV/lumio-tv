@@ -92,7 +92,8 @@ fun LumioApp() {
     }
 
     Box(Modifier.fillMaxSize()) {
-        AmbientBackground()
+        // Op Live TV hoort geen filmachtergrond: daar staat een eigen kleurvlak.
+        if (!(Nav.tab == NavTab.Live && top == null)) AmbientBackground() else DynamicBackground()
         if (Nav.addingPlaylist) {
             BackHandler { Nav.addingPlaylist = false }
             ConnectionScreen(onConnected = { Nav.addingPlaylist = false }) { Nav.addingPlaylist = false }
@@ -142,7 +143,7 @@ fun LumioApp() {
                         }
                         TopBar(searchActive = false, modifier = Modifier.align(Alignment.TopCenter))
                         androidx.compose.foundation.layout.Column(
-                            Modifier.align(Alignment.TopEnd).padding(top = 84.dp, end = 72.dp),
+                            Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 72.dp),
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
