@@ -425,17 +425,6 @@ private fun PreviewBox(ch: Channel, playing: Boolean, modifier: Modifier) {
                 Text("Druk op OK voor een preview", fontSize = 15.sp, color = MutedText, modifier = Modifier.padding(top = 8.dp))
             }
         }
-        Text(
-            "LIVE",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(10.dp)
-                .background(Color(0x99000000), RoundedCornerShape(12.dp))
-                .padding(horizontal = 10.dp, vertical = 3.dp),
-        )
     }
 }
 

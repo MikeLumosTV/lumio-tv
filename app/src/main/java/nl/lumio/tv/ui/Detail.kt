@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -135,16 +136,13 @@ private fun TitleBlock(meta: Meta?, title: String, detailLine: String) {
 private fun DetailTab(label: String, active: Boolean, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        container = Color.Transparent,
-        focusedContainer = Color(0x33FFFFFF),
+        shape = RoundedCornerShape(21.dp),
+        container = if (active) Color(0x24FFFFFF) else Color.Transparent,
+        focusedContainer = Color(0x40FFFFFF),
         focusedScale = 1.04f,
         showBorder = false,
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-            Text(label, fontSize = 24.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) Color.White else MutedText)
-            Box(Modifier.padding(top = 2.dp).height(3.dp).fillMaxWidth().background(if (active) Color.White else Color.Transparent, RoundedCornerShape(2.dp)))
-        }
+        Text(label, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = if (active) Color.White else Color(0xFFD0D3E0), modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
     }
 }
 
@@ -160,25 +158,38 @@ private fun SimilarRow(movies: List<Movie>, shows: List<Show>) {
     }
 }
 
+/** Omlijnd afspeeldriehoekje met ronde hoeken, zoals in het voorbeeld. */
+private val PlayOutlineIcon: androidx.compose.ui.graphics.vector.ImageVector = androidx.compose.ui.graphics.vector.ImageVector.Builder(
+    name = "PlayOutline", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+).apply {
+    path(
+        stroke = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineWidth = 2.4f,
+        strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+    ) {
+        moveTo(7f, 4.8f); lineTo(19.2f, 12f); lineTo(7f, 19.2f); close()
+    }
+}.build()
+
 @Composable
 private fun PlayButton(modifier: Modifier = Modifier, label: String, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
-        modifier = modifier.height(52.dp),
-        shape = RoundedCornerShape(26.dp),
+        modifier = modifier.height(43.dp),
+        shape = RoundedCornerShape(22.dp),
         container = Color.White,
         focusedContainer = Color.White,
         focusedContent = Color.Black,
         focusedScale = 1.06f,
+        showBorder = false,
     ) {
         Row(
             Modifier
-                .padding(horizontal = 26.dp)
+                .padding(horizontal = 24.dp)
                 .fillMaxHeight(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = Color.Black)
-            Text(label, color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+            Icon(PlayOutlineIcon, contentDescription = null, tint = Color(0xFF2B2F4A), modifier = Modifier.size(24.dp))
+            Text(label, color = Color(0xFF2B2F4A), fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }
@@ -198,34 +209,28 @@ private fun ScoreBadge(label: String, value: Double?, color: Color, percent: Boo
     }
 }
 
-/** Beschrijving van maximaal drie regels met een MEER-knop die de volledige tekst toont. */
+/** Beschrijving van maximaal drie regels; met OK op de tekst open je de volledige beschrijving. */
 @Composable
 private fun Overview(text: String, onMore: () -> Unit) {
     if (text.isEmpty()) return
-    Text(
-        text,
-        fontSize = 20.sp,
-        lineHeight = 27.sp,
-        color = Color(0xFFE3E9E3),
-        maxLines = 3,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .padding(top = 18.dp)
-            .width(720.dp),
-    )
-    if (text.length > 170) {
-        FocusSurface(
-            onClick = onMore,
-            modifier = Modifier.padding(top = 6.dp),
-            shape = RoundedCornerShape(14.dp),
-            container = Color(0x33FFFFFF),
-            focusedContainer = Color.White,
-            focusedContent = Color.Black,
-            focusedScale = 1.06f,
-            showBorder = false,
-        ) {
-            Text("MEER", fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp))
-        }
+    // Drie regels grijze tekst; met OK op de tekst open je de volledige beschrijving.
+    FocusSurface(
+        onClick = onMore,
+        modifier = Modifier.padding(top = 20.dp).width(542.dp),
+        shape = RoundedCornerShape(8.dp),
+        container = Color.Transparent,
+        focusedContainer = Color(0x22FFFFFF),
+        focusedScale = 1f,
+        showBorder = false,
+    ) {
+        Text(
+            text,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+            color = Color(0xFFB9BCCB),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -319,7 +324,7 @@ fun MovieDetailScreen(movie: Movie) {
     val studios = info.firstOrNull { it.first == "Uitgever" }?.second?.split(",")?.map { it.trim() }.orEmpty()
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
     val scrolled = state.firstVisibleItemIndex > 0
-    val dim by androidx.compose.animation.core.animateFloatAsState(if (scrolled) 0.66f else 0f, androidx.compose.animation.core.tween(300), label = "dim")
+    val dim by androidx.compose.animation.core.animateFloatAsState(0f, androidx.compose.animation.core.tween(300), label = "dim")
 
     // Eerste scherm: achtergrond met logo, knoppen en info onderaan. Naar beneden scrollen toont cast en meer.
     Box(Modifier.fillMaxSize()) {
@@ -328,18 +333,18 @@ fun MovieDetailScreen(movie: Movie) {
         Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
-                Box(Modifier.fillParentMaxHeight().fillMaxWidth()) {
-                    Column(Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 72.dp).width(780.dp)) {
-                        Text(title, fontSize = 42.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.fillParentMaxHeight(0.742f).fillMaxWidth()) {
+                    Column(Modifier.align(Alignment.TopStart).padding(start = 67.dp, top = 22.dp).width(780.dp)) {
+                        Text(title, fontSize = 32.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val yearLine = listOfNotNull(
                             meta?.year ?: cleaned.year,
                             meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" },
                             meta?.seasons?.let { if (it == 1) "1 seizoen" else "$it seizoenen" },
                         ).joinToString("  ·  ")
-                        if (yearLine.isNotEmpty()) Text(yearLine, fontSize = 20.sp, color = Color(0xFFAAB0B4), modifier = Modifier.padding(top = 8.dp))
+                        if (yearLine.isNotEmpty()) Text(yearLine, fontSize = 15.sp, color = Color(0xFFB4B8C8), modifier = Modifier.padding(top = 6.dp))
                         Overview(overview) { showMore = true }
                         InfoGrid(meta?.genres?.firstOrNull(), meta)
-                        Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(top = 29.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (movie.id.startsWith("tmdb:")) {
                                 Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
                             } else {
@@ -373,14 +378,14 @@ fun MovieDetailScreen(movie: Movie) {
                 }
             }
             item {
-                Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 56.dp)) {
-                    Row(Modifier.padding(horizontal = 50.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 56.dp)) {
+                    Row(Modifier.padding(horizontal = 56.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         tabs.forEachIndexed { i, (key, label) ->
                             DetailTab(label, key == activeTab) { tab = key }
-                            if (i < tabs.lastIndex) Text("|", fontSize = 24.sp, color = MutedText)
+                            
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(250.dp)) {
+                    Box(Modifier.fillMaxWidth().padding(top = 21.dp).height(250.dp)) {
                         when (activeTab) {
                             "cast" -> androidx.compose.foundation.lazy.LazyRow(
                                 modifier = Modifier.fillMaxSize(),
@@ -578,7 +583,7 @@ fun ShowDetailScreen(show: Show) {
     val studios = info.firstOrNull { it.first == "Uitgever" }?.second?.split(",")?.map { it.trim() }.orEmpty()
     val state = androidx.compose.foundation.lazy.rememberLazyListState()
     val scrolled = state.firstVisibleItemIndex > 0
-    val dim by androidx.compose.animation.core.animateFloatAsState(if (scrolled) 0.66f else 0f, androidx.compose.animation.core.tween(300), label = "dim")
+    val dim by androidx.compose.animation.core.animateFloatAsState(0f, androidx.compose.animation.core.tween(300), label = "dim")
 
     Box(Modifier.fillMaxSize()) {
         BlurredBackdrop(meta?.backdrop ?: show.cover, scrolled)
@@ -586,21 +591,21 @@ fun ShowDetailScreen(show: Show) {
         Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
-                Box(Modifier.fillParentMaxHeight().fillMaxWidth()) {
-                    Column(Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 72.dp).width(780.dp)) {
-                        Text(title, fontSize = 42.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.fillParentMaxHeight(0.742f).fillMaxWidth()) {
+                    Column(Modifier.align(Alignment.TopStart).padding(start = 67.dp, top = 22.dp).width(780.dp)) {
+                        Text(title, fontSize = 32.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val yearLine = listOfNotNull(
                             meta?.year ?: cleaned.year,
                             meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" },
                             meta?.seasons?.let { if (it == 1) "1 seizoen" else "$it seizoenen" },
                         ).joinToString("  ·  ")
-                        if (yearLine.isNotEmpty()) Text(yearLine, fontSize = 20.sp, color = Color(0xFFAAB0B4), modifier = Modifier.padding(top = 8.dp))
+                        if (yearLine.isNotEmpty()) Text(yearLine, fontSize = 15.sp, color = Color(0xFFB4B8C8), modifier = Modifier.padding(top = 6.dp))
                         Overview(overview) { showMore = true }
                         InfoGrid(meta?.genres?.firstOrNull(), meta)
                         val eps = episodes
                         val firstEp = eps?.firstOrNull()
                         val resumeEp = resume?.let { r -> eps?.firstOrNull { "ep:${it.id}" == r.key } }
-                        Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(top = 29.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (resume != null && resumeEp != null) {
                                 PlayButton(Modifier.focusRequester(focus), label = "Hervat ${resume.subtitle}") { playEpisode(resumeEp, resume.positionMs) }
                             } else if (firstEp != null) {
@@ -630,7 +635,7 @@ fun ShowDetailScreen(show: Show) {
                 }
             }
             item {
-                Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 56.dp)) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 56.dp)) {
                     val seriesTabs = seasons.map { "s$it" to "Seizoen $it" } + buildList {
                         if (cast.isNotEmpty()) add("cast" to "Maker en cast")
                         if (similar.isNotEmpty()) add("similar" to "Vergelijkbare titels")
@@ -638,8 +643,8 @@ fun ShowDetailScreen(show: Show) {
                     }
                     val activeKey = extra ?: "s$season"
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 50.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 56.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         items(seriesTabs) { (key, label) ->
                             DetailTab(label, key == activeKey) {
@@ -652,7 +657,7 @@ fun ShowDetailScreen(show: Show) {
                             }
                         }
                     }
-                    Box(Modifier.fillMaxWidth().height(290.dp)) {
+                    Box(Modifier.fillMaxWidth().padding(top = 21.dp).height(290.dp)) {
                         val eps = episodes
                         when {
                             extra == "cast" -> LazyRow(
@@ -666,8 +671,8 @@ fun ShowDetailScreen(show: Show) {
                             eps == null -> EmptyState("Afleveringen laden…")
                             else -> LazyRow(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 64.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                contentPadding = PaddingValues(horizontal = 67.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(26.dp),
                             ) {
                                 items(eps.filter { it.season == season }, key = { it.id }) { ep ->
                                     val progress = Repo.continueWatching.firstOrNull { it.key == "ep:${ep.id}" }
@@ -697,13 +702,13 @@ private fun EpisodeCard(ep: Episode, em: EpMeta?, progress: Float?, watched: Boo
     val name = em?.name?.ifBlank { null } ?: ep.title
     val overview = em?.overview?.ifBlank { null } ?: ep.plot.orEmpty()
     val still = em?.still ?: ep.image
-    Column(Modifier.width(320.dp)) {
+    Column(Modifier.width(314.dp)) {
         FocusSurface(
             onClick = onClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(180.dp),
-            shape = RoundedCornerShape(10.dp),
+                .height(176.dp),
+            shape = RoundedCornerShape(17.dp),
             focusedScale = 1.04f,
         ) {
             AsyncImage(
@@ -737,17 +742,17 @@ private fun EpisodeCard(ep: Episode, em: EpMeta?, progress: Float?, watched: Boo
 private fun ActionPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
-        modifier = Modifier.height(52.dp),
-        shape = RoundedCornerShape(26.dp),
-        container = if (active) Color(0xCC2E7D32) else Color(0x33FFFFFF),
+        modifier = Modifier.height(36.dp),
+        shape = RoundedCornerShape(18.dp),
+        container = if (active) Color(0xCC2E7D32) else Color(0x1FFFFFFF),
         focusedContainer = Color.White,
         focusedContent = Color.Black,
         focusedScale = 1.06f,
         showBorder = false,
     ) {
-        Row(Modifier.padding(horizontal = 24.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
-            Text(label, fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+        Row(Modifier.padding(horizontal = 22.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(label, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }
@@ -768,21 +773,21 @@ private fun ScoreLogo(name: String, fallback: @Composable () -> Unit) {
             painter = androidx.compose.ui.res.painterResource(id),
             contentDescription = name,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.height(46.dp),
+            modifier = Modifier.height(62.dp),
         )
     } else fallback()
 }
 
 @Composable
 private fun ImdbMark() = ScoreLogo("score_imdb") {
-    Box(Modifier.size(46.dp).background(Color(0xFFF5C518), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(62.dp).background(Color(0xFFF5C518), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
         Text("IMDb", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
     }
 }
 
 @Composable
 private fun TomatoMark() = ScoreLogo("score_rt") {
-    androidx.compose.foundation.Canvas(Modifier.size(46.dp)) {
+    androidx.compose.foundation.Canvas(Modifier.size(62.dp)) {
         drawCircle(Color(0xFFFA320A), radius = size.minDimension * 0.44f, center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.58f))
         drawRect(Color(0xFF2E9B3A), topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.38f, size.height * 0.04f), size = androidx.compose.ui.geometry.Size(size.width * 0.24f, size.height * 0.22f))
     }
@@ -790,7 +795,7 @@ private fun TomatoMark() = ScoreLogo("score_rt") {
 
 @Composable
 private fun TmdbMark() = ScoreLogo("score_tmdb") {
-    Box(Modifier.size(46.dp).background(Color(0xFF01B4E4), androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(62.dp).background(Color(0xFF01B4E4), androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
         Text("TMDB", color = Color(0xFF0D253F), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
     }
 }
@@ -808,10 +813,10 @@ private fun genreIcon(g: String): androidx.compose.ui.graphics.vector.ImageVecto
 /** Eén kolom zoals op de voorbeeldpagina: grijs label, pictogram in het midden, waarde eronder. */
 @Composable
 private fun InfoCell(label: String, value: String, icon: @Composable () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 90.dp)) {
-        Text(label, fontSize = 17.sp, color = Color(0xFFAAB0B4))
-        Box(Modifier.padding(vertical = 8.dp).height(34.dp), contentAlignment = Alignment.Center) { icon() }
-        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 67.dp)) {
+        Text(label, fontSize = 15.sp, color = Color(0xFFB4B8C8))
+        Box(Modifier.padding(vertical = 4.dp).height(28.dp), contentAlignment = Alignment.Center) { icon() }
+        Text(value, fontSize = 15.sp, color = Color(0xFFD0D3E0), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
     }
 }
 
@@ -827,14 +832,14 @@ private fun ratedLabel(r: String): String = when (r.uppercase()) {
 @Composable
 private fun InfoGrid(genre: String?, meta: nl.lumio.tv.data.Meta?) {
     val rated = meta?.rated?.takeIf { it != "-" && it.isNotBlank() }
-    Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(34.dp), verticalAlignment = Alignment.Top) {
-        if (!genre.isNullOrBlank()) InfoCell("Genre", genre) { Icon(genreIcon(genre), contentDescription = null, tint = Color(0xFFF59A23), modifier = Modifier.size(30.dp)) }
+    Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.Top) {
+        if (!genre.isNullOrBlank()) InfoCell("Genre", genre) { Icon(genreIcon(genre), contentDescription = null, tint = Color(0xFFF59A23), modifier = Modifier.size(26.dp)) }
         if (rated != null) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 110.dp)) {
-                Text("Leeftijd", fontSize = 17.sp, color = Color(0xFFAAB0B4))
-                Text(rated, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 67.dp)) {
+                Text("Leeftijd", fontSize = 15.sp, color = Color(0xFFB4B8C8))
+                Text(rated, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp).height(28.dp))
                 val d = ratedLabel(rated)
-                if (d.isNotEmpty()) Text(d, fontSize = 17.sp, color = Color(0xFFAAB0B4))
+                if (d.isNotEmpty()) Text(d, fontSize = 15.sp, color = Color(0xFFD0D3E0))
             }
         }
     }
@@ -842,36 +847,39 @@ private fun InfoGrid(genre: String?, meta: nl.lumio.tv.data.Meta?) {
 
 @Composable
 private fun MetaMark() = Box(
-    Modifier.size(46.dp).background(Color(0xFF111111), androidx.compose.foundation.shape.CircleShape)
+    Modifier.size(62.dp).background(Color(0xFF111111), androidx.compose.foundation.shape.CircleShape)
         .border(4.dp, Color(0xFFF5C518), androidx.compose.foundation.shape.CircleShape),
     contentAlignment = Alignment.Center,
 ) { Text("m", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp) }
 
 @Composable
 private fun ScoreItem(icon: @Composable () -> Unit, value: String, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
         icon()
         Column {
-            Text(value, fontSize = 28.sp, fontWeight = FontWeight.Medium)
-            Text(label, fontSize = 14.sp, color = Color(0xFFD2D5E0))
+            Text(value, fontSize = 29.sp, fontWeight = FontWeight.Medium)
+            Text(label, fontSize = 15.sp, color = Color(0xFFB4B8C8))
         }
     }
 }
 
-/** Rij SCORES: Rotten Tomatoes, Metascore, IMDb en TMDB, alleen de scores die bekend zijn. */
+/** Rij SCORES: Tomatometer, Metascore, IMDb en TMDB. Een score die (nog) niet bekend is staat als streepje. */
 @Composable
 private fun ScoresRow(meta: nl.lumio.tv.data.Meta?) {
     val imdb = meta?.imdb?.takeIf { it > 0 }
     val rt = meta?.rt?.takeIf { it > 0 }
     val ms = meta?.metascore?.takeIf { it > 0 }
     val tm = meta?.rating?.takeIf { it > 0 }
-    if (imdb == null && rt == null && ms == null && tm == null) return
-    Text("SCORES", fontSize = 16.sp, letterSpacing = 1.sp, color = Color(0xFFD3D6E0), modifier = Modifier.padding(top = 26.dp, bottom = 10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (rt != null) ScoreItem({ TomatoMark() }, "$rt%", "Tomatometer")
-        if (ms != null) ScoreItem({ MetaMark() }, "$ms", "Metascore")
-        if (imdb != null) ScoreItem({ ImdbMark() }, String.format(java.util.Locale.US, "%.1f", imdb), "IMDb")
-        if (tm != null) ScoreItem({ TmdbMark() }, String.format(java.util.Locale.US, "%.1f", tm), "TMDB")
+    if (meta == null) return
+    Text("SCORES", fontSize = 18.sp, letterSpacing = 0.5.sp, color = Color(0xFFC4C7D6), modifier = Modifier.padding(top = 50.dp, bottom = 14.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(42.dp), verticalAlignment = Alignment.CenterVertically) {
+        ScoreItem({ TomatoMark() }, rt?.let { "$it%" } ?: "–", "Tomatometer")
+        ScoreItem({ MetaMark() }, ms?.toString() ?: "–", "Metascore")
+        ScoreItem({ ImdbMark() }, imdb?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "–", "IMDb")
+        ScoreItem({ TmdbMark() }, tm?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "–", "TMDB")
+    }
+    if (Repo.omdbKey.isBlank()) {
+        Text("Tomatometer, Metascore en IMDb ontbreken: er is nog geen OMDb-sleutel ingesteld.", fontSize = 14.sp, color = Color(0xFFAAB0B4), modifier = Modifier.padding(top = 10.dp))
     }
 }
 

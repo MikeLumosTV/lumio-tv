@@ -215,7 +215,7 @@ private fun SettingsHub(modifier: Modifier) {
 private fun ConnectionsPage(back: () -> Unit) {
     val online = Repo.error == null && !Repo.loading
     fun status(src: nl.lumio.tv.data.Source) = (if (online) "Online" else if (Repo.loading) "Laden…" else "Fout") +
-        " · " + (if (src.type == "m3u") "M3U, alleen live" else "Xtream")
+        " · " + (when (src.type) { "m3u" -> "M3U, alleen live"; "webdav" -> "WebDAV"; else -> "Xtream" })
     var confirm by remember { mutableStateOf(false) }
     SettingsPage(
         "Verbindingen", back,
@@ -722,7 +722,7 @@ private fun AccountPage(back: () -> Unit) {
         listOf(
             SSection(null, listOf(
                 SNav(null, src?.let { Repo.sourceName(it.id) } ?: "Playlist", chevron = false) {},
-                SNav(null, if (src?.type == "m3u") "M3U-lijst" else "Xtream", chevron = false) {},
+                SNav(null, when (src?.type) { "m3u" -> "M3U-lijst"; "webdav" -> "WebDAV"; else -> "Xtream" }, chevron = false) {},
                 SNav(null, src?.username?.ifBlank { null } ?: "Geen gebruikersnaam", chevron = false) {},
                 SNav(null, (if (src?.type == "m3u") src.m3uUrl else src?.server).orEmpty().ifBlank { "Geen adres" }, chevron = false) {},
                 SNav(Icons.Outlined.Edit, "Verbindingsgegevens wijzigen") { Nav.settingsPage = "edit" },

@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.ui.input.key.Key
@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -93,7 +94,13 @@ fun LumioApp() {
 
     Box(Modifier.fillMaxSize()) {
         // Op Live TV hoort geen filmachtergrond: daar staat een eigen kleurvlak.
-        Box(Modifier.fillMaxSize().background(if (Repo.profilePicked && Nav.stack.isEmpty() && (Nav.tab == NavTab.Live || Nav.tab == NavTab.Settings)) Color(0xFF585B7C) else Color(0xFF1B1B1D)))
+        val bgBrush = when {
+            !Repo.profilePicked -> androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF5A5878), Color(0xFF45445C)), radius = 1400f)
+            Nav.stack.isEmpty() && (Nav.tab == NavTab.Live || Nav.tab == NavTab.Settings) ->
+                androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF394B70), Color(0xFF666D8E), Color(0xFF3A4163)))
+            else -> androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF050608), Color(0xFF1A1C22), Color(0xFF3A3F48)))
+        }
+        Box(Modifier.fillMaxSize().background(bgBrush))
         if (Nav.addingPlaylist) {
             AddPlaylistFlow { Nav.addingPlaylist = false }
             return@Box
@@ -157,11 +164,28 @@ fun LumioApp() {
     }
 }
 
+/** Moer-icoon: zeshoek met een rond gat, in dezelfde lijnstijl als de andere menu-iconen. */
+private val NutIcon: ImageVector = androidx.compose.ui.graphics.vector.ImageVector.Builder(
+    name = "Nut", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+).apply {
+    path(
+        stroke = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineWidth = 2f,
+        strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+    ) {
+        moveTo(12f, 2.5f); lineTo(20.2f, 7.25f); lineTo(20.2f, 16.75f)
+        lineTo(12f, 21.5f); lineTo(3.8f, 16.75f); lineTo(3.8f, 7.25f); close()
+    }
+    path(stroke = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineWidth = 2f) {
+        moveTo(12f, 8.5f); arcToRelative(3.5f, 3.5f, 0f, true, true, 0f, 7f)
+        arcToRelative(3.5f, 3.5f, 0f, true, true, 0f, -7f); close()
+    }
+}.build()
+
 private data class NavEntry(val tab: NavTab?, val icon: ImageVector, val label: String?)
 
 private val START = NavEntry(NavTab.Start, Icons.Outlined.Home, "Start")
 private val SEARCH = NavEntry(null, Icons.Outlined.Search, null)
-private val SETTINGS = NavEntry(NavTab.Settings, Icons.Outlined.Build, null)
+private val SETTINGS = NavEntry(NavTab.Settings, NutIcon, null)
 private val OPTIONAL = mapOf(
     "live" to NavEntry(NavTab.Live, Icons.Outlined.Tv, "Live TV"),
     "series" to NavEntry(NavTab.Series, Icons.Outlined.VideoLibrary, "Series"),
@@ -186,15 +210,16 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = 72.dp)
-                .size(48.dp),
-            shape = CircleShape,
+                .size(52.dp)
+                .border(2.dp, Color(0xFFE2C25A), RoundedCornerShape(11.dp)),
+            shape = RoundedCornerShape(11.dp),
             container = prof?.tint() ?: Color(0xFF8A6A4A),
             focusedContainer = prof?.tint() ?: Color(0xFF8A6A4A),
             focusedScale = 1.12f,
         ) {
             Text(prof?.avatar?.ifBlank { null } ?: prof?.name?.take(1)?.uppercase() ?: "L", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
         }
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 132.dp)) {
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 136.dp)) {
             val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
             Text(if (hour < 12) "Goedemorgen," else if (hour < 18) "Goedemiddag," else "Goedenavond,", fontSize = 17.sp, color = Color(0xFFC9CED1))
             Text(prof?.name.orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -229,9 +254,9 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
         Row(
             Modifier
                 .align(Alignment.Center)
-                .clip(RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(Color(0x59000000))
-                .padding(5.dp)
+                .padding(4.dp)
                 .onPreviewKeyEvent { ev ->
                     if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) {
                         runCatching { Nav.contentFocus.requestFocus(); true }.getOrDefault(false)
@@ -250,7 +275,7 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
                             Nav.tab = e.tab
                         }
                     },
-                    shape = RoundedCornerShape(21.dp),
+                    shape = RoundedCornerShape(19.dp),
                     container = if (selected) Color(0x38FFFFFF) else Color.Transparent,
                     focusedContainer = Color.White,
                     focusedContent = Color.Black,
@@ -258,12 +283,12 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
                     showBorder = false,
                 ) {
                     Row(
-                        Modifier.padding(horizontal = if (e.label == null) 16.dp else 18.dp, vertical = 9.dp),
+                        Modifier.padding(horizontal = if (e.label == null) 13.dp else 15.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(e.icon, contentDescription = e.label ?: "Zoeken of instellingen", modifier = Modifier.size(24.dp))
+                        Icon(e.icon, contentDescription = e.label ?: "Zoeken of instellingen", modifier = Modifier.size(21.dp))
                         if (e.label != null) {
-                            Text(e.label, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+                            Text(e.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
                         }
                     }
                 }
@@ -299,14 +324,14 @@ internal fun MenuPreview() {
         menuEntries().forEachIndexed { i, e ->
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(21.dp))
+                    .clip(RoundedCornerShape(19.dp))
                     .background(if (i == 0) Color(0x38FFFFFF) else Color.Transparent)
-                    .padding(horizontal = if (e.label == null) 16.dp else 18.dp, vertical = 9.dp),
+                    .padding(horizontal = if (e.label == null) 13.dp else 15.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(e.icon, contentDescription = e.label, modifier = Modifier.size(24.dp))
+                Icon(e.icon, contentDescription = e.label, modifier = Modifier.size(21.dp))
                 if (e.label != null) {
-                    Text(e.label, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+                    Text(e.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }

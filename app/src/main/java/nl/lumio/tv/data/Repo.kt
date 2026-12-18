@@ -516,10 +516,11 @@ object Repo {
         if (omdbKey.isBlank()) return
         val key = metaKey(movie, rawName)
         val m = metas[key] ?: return
-        val id = m.imdbId ?: return
         if (m.rated != null || !scoreDone.add(key)) return
+        val id = m.imdbId ?: Tmdb.imdbId(movie, m.tmdbId) ?: return
         val s = Tmdb.scores(id, omdbKey) ?: return
-        metas[key] = m.copy(imdb = s.imdb, rt = s.rt, metascore = s.metascore, rated = s.rated)
+        val now = metas[key] ?: m
+        metas[key] = now.copy(imdbId = id, imdb = s.imdb ?: now.imdb, rt = s.rt ?: now.rt, metascore = s.metascore, rated = s.rated)
         persistMetaCache()
     }
 
@@ -565,6 +566,16 @@ object Repo {
                                 movies = merged.movies + r.movies.map { it.copy(id = p(it.id), categoryId = p(it.categoryId)) },
                                 showCategories = merged.showCategories + r.showCategories.map { it.copy(id = p(it.id), sourceId = sid) },
                                 shows = merged.shows + r.shows.map { it.copy(id = p(it.id), categoryId = p(it.categoryId)) },
+                            )
+                        } else if (s.type == "webdav") {
+                            val (cats, mv) = WebDav.movies(http, s.server, s.username, s.password)
+                            apis.remove(sid)
+                            repeat(6) { tick() }
+                            merged = Catalog(
+                                liveCategories = merged.liveCategories, channels = merged.channels,
+                                movieCategories = merged.movieCategories + cats.map { it.copy(id = p(it.id), sourceId = sid) },
+                                movies = merged.movies + mv.map { it.copy(id = p(it.id), categoryId = p(it.categoryId)) },
+                                showCategories = merged.showCategories, shows = merged.shows,
                             )
                         } else {
                             val req = Request.Builder().url(s.m3uUrl.trim()).header("User-Agent", USER_AGENT).build()
@@ -674,7 +685,7 @@ object Repo {
         try {
             val c = TitleCleaner.clean(rawName)
             val m = Tmdb.lookup(movie, c.title, c.year) ?: return
-            metas[key] = m.copy(imdbId = cur.imdbId ?: m.imdbId, imdb = cur.imdb ?: m.imdb, rt = cur.rt ?: m.rt)
+            metas[key] = m.copy(imdbId = cur.imdbId ?: m.imdbId, imdb = cur.imdb ?: m.imdb, rt = cur.rt ?: m.rt, metascore = cur.metascore ?: m.metascore, rated = cur.rated ?: m.rated)
             withContext(Dispatchers.IO) { persistMetaCache() }
         } finally {
             upgrading.remove(key)

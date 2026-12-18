@@ -229,6 +229,17 @@ object Tmdb {
         }
     }
 
+    /** IMDb-id van een titel (voor oudere opgeslagen gegevens die dat nog niet hebben). */
+    suspend fun imdbId(movie: Boolean, id: Int): String? = withContext(Dispatchers.IO) {
+        try {
+            get((if (movie) "movie" else "tv") + "/$id/external_ids").optString("imdb_id").takeIf { it.isNotBlank() && it != "null" }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** IMDb-cijfer en Rotten Tomatoes-percentage via OMDb (optionele gratis sleutel). */
     suspend fun scores(imdbId: String, omdbKey: String): OmdbScores? = withContext(Dispatchers.IO) {
         try {

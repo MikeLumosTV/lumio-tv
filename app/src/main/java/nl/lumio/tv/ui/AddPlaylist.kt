@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -49,7 +50,10 @@ fun AddPlaylistFlow(onClose: () -> Unit) {
     var type by remember { mutableStateOf<String?>(null) }
     BackHandler { if (type != null) type = null else onClose() }
     val t = type
-    if (t == null) ProtocolChooser { type = it } else AddPlaylistForm(t, onClose)
+    // Zachte paarsgrijze achtergrond, zoals de voorbeeldpagina.
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF5A5878), Color(0xFF45445C)), radius = 1100f))) {
+        if (t == null) ProtocolChooser { type = it } else AddPlaylistForm(t, onClose)
+    }
 }
 
 @Composable
@@ -69,20 +73,48 @@ private fun ProtocolChooser(onPick: (String) -> Unit) {
             )
         }
         Column(Modifier.width(560.dp).fillMaxHeight().padding(top = 40.dp)) {
-            Text("IPTV-PROTOCOLLEN", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFFB8C0C4), modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
+            Text("IPTV PROTOCOLLEN", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFFB8C0C4), modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ProtocolRow("XC", "Xtream", "Aanbevolen", Color(0xFF3F8F7A), Modifier.focusRequester(focus)) { onPick("xtream") }
-                ProtocolRow("M3U", "M3U", "Alleen live-tv", Color(0xFF4A90C2), Modifier) { onPick("m3u") }
+                ProtocolRow("Xtream", "Xtream", "Aanbevolen", Color(0xFF4DB391), Modifier.focusRequester(focus)) { onPick("xtream") }
+                ProtocolRow("M3U", "M3U", "Alleen live-tv", Color(0xFF4DB4DE), Modifier) { onPick("m3u") }
+            }
+            Text("CLOUD PROTOCOLLEN", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFFB8C0C4), modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ProtocolRow("FTP", "FTP", "Binnenkort beschikbaar", Color(0xFF6C55D6), Modifier, enabled = false) {}
+                ProtocolRow("DAV", "WebDAV", "Films vanuit je cloud, bijvoorbeeld Nextcloud", Color(0xFFA25C95), Modifier) { onPick("webdav") }
             }
         }
     }
 }
 
+/** Gekleurd vierkantje met een lichte map erin en een korte naam, zoals op de voorbeeldpagina. */
 @Composable
-private fun ProtocolRow(tag: String, title: String, subtitle: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+internal fun FolderTile(label: String, tint: Color, size: androidx.compose.ui.unit.Dp = 58.dp) {
+    Box(Modifier.size(size).background(tint, RoundedCornerShape(size * 0.16f)), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val w = this.size.width
+            val h = this.size.height
+            val r = androidx.compose.ui.geometry.CornerRadius(w * 0.09f, w * 0.09f)
+            val folder = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.9f)
+            drawRoundRect(folder.copy(alpha = 0.9f), topLeft = androidx.compose.ui.geometry.Offset(w * 0.08f, h * 0.15f), size = androidx.compose.ui.geometry.Size(w * 0.40f, h * 0.22f), cornerRadius = r)
+            drawRoundRect(folder, topLeft = androidx.compose.ui.geometry.Offset(w * 0.08f, h * 0.25f), size = androidx.compose.ui.geometry.Size(w * 0.84f, h * 0.62f), cornerRadius = r)
+        }
+        Text(
+            label,
+            fontSize = (size.value * 0.17f).sp,
+            fontWeight = FontWeight.Medium,
+            color = androidx.compose.ui.graphics.lerp(tint, Color.White, 0.1f).copy(alpha = 0.9f),
+            maxLines = 1,
+            modifier = Modifier.padding(top = size * 0.20f),
+        )
+    }
+}
+
+@Composable
+private fun ProtocolRow(tag: String, title: String, subtitle: String, tint: Color, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.55f),
         shape = RoundedCornerShape(16.dp),
         container = Color(0x2EFFFFFF),
         focusedContainer = Color(0xF2FFFFFF),
@@ -91,9 +123,7 @@ private fun ProtocolRow(tag: String, title: String, subtitle: String, tint: Colo
         showBorder = false,
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(58.dp).background(tint, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                Text(tag, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            }
+            FolderTile(tag, tint, 58.dp)
             Column(Modifier.padding(start = 16.dp)) {
                 Text(title, fontSize = 22.sp, fontWeight = FontWeight.Medium)
                 Text(subtitle, fontSize = 16.sp, color = androidx.tv.material3.LocalContentColor.current.copy(alpha = 0.65f))
@@ -112,19 +142,19 @@ private fun AddPlaylistForm(type: String, onClose: () -> Unit) {
     var m3u by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
-    val tint = if (type == "xtream") Color(0xFF3F8F7A) else Color(0xFF4A90C2)
+    val tint = when (type) { "xtream" -> Color(0xFF4DB391); "webdav" -> Color(0xFFA25C95); else -> Color(0xFF4DB4DE) }
+    val tag = when (type) { "xtream" -> "Xtream"; "webdav" -> "DAV"; else -> "M3U" }
+    val title = when (type) { "xtream" -> "Xtream"; "webdav" -> "WebDAV"; else -> "M3U" }
 
     Column(Modifier.fillMaxSize().padding(start = 64.dp, end = 64.dp, top = 40.dp, bottom = 36.dp)) {
         Row(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Box(Modifier.size(84.dp).background(tint, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-                    Text(if (type == "xtream") "XC" else "M3U", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(if (type == "xtream") "Xtream" else "M3U", fontSize = 34.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 18.dp))
+                FolderTile(tag, tint, 96.dp)
+                Text(title, fontSize = 34.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 18.dp))
             }
             Column(Modifier.width(560.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (type == "xtream") {
-                    PillField("Server", "http://host:poort", server) { server = it }
+                if (type == "xtream" || type == "webdav") {
+                    PillField("Server", if (type == "webdav") "https://cloud.voorbeeld.nl/remote.php/dav/files/naam/Films" else "http://host:poort", server) { server = it }
                     PillField("Gebruikersnaam", "", user) { user = it }
                     PillField("Wachtwoord", "", pass, password = true) { pass = it }
                 } else {
@@ -145,7 +175,7 @@ private fun AddPlaylistForm(type: String, onClose: () -> Unit) {
         FocusSurface(
             onClick = onClick@{
                 val nm = name.trim().ifBlank { "Mijn playlist" }
-                val ok = if (type == "xtream") server.isNotBlank() && user.isNotBlank() else m3u.isNotBlank()
+                val ok = when (type) { "xtream" -> server.isNotBlank() && user.isNotBlank(); "webdav" -> server.isNotBlank(); else -> m3u.isNotBlank() }
                 if (!ok) { failed = true; status = "Vul eerst de gegevens in."; return@onClick }
                 Repo.saveSource(Source(type, server.trim(), user.trim(), pass, m3u.trim(), nm, Repo.newSourceId().also { Repo.editingId = it }))
                 failed = false

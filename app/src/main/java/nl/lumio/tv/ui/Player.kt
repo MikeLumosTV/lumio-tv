@@ -123,6 +123,12 @@ fun PlayerScreen(item: PlayItem) {
         val dataSource = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
+        // Cloud-bronnen (WebDAV) bewaren de inlog in het adres; haal die eruit en stuur hem als kop mee.
+        android.net.Uri.parse(item.url).userInfo?.takeIf { it.isNotBlank() }?.let { ui ->
+            dataSource.setDefaultRequestProperties(
+                mapOf("Authorization" to "Basic " + android.util.Base64.encodeToString(ui.toByteArray(), android.util.Base64.NO_WRAP)),
+            )
+        }
         ExoPlayer.Builder(ctx)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
             .build()
@@ -130,7 +136,9 @@ fun PlayerScreen(item: PlayItem) {
 
     LaunchedEffect(url) {
         error = null
-        exo.setMediaItem(MediaItem.fromUri(url), if (item.isLive) 0L else item.startMs)
+        val parsed = android.net.Uri.parse(url)
+        val clean = if (parsed.userInfo != null) parsed.buildUpon().encodedAuthority(parsed.host + (if (parsed.port != -1) ":" + parsed.port else "")).build() else parsed
+        exo.setMediaItem(MediaItem.fromUri(clean), if (item.isLive) 0L else item.startMs)
         exo.prepare()
         exo.playWhenReady = true
     }

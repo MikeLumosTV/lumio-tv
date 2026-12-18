@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -209,13 +210,29 @@ fun ProfileScreen() {
 
     Box(Modifier.fillMaxSize()) {
         if (!editorOpen) {
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Het profielvenster: een donker, zacht vervaagd paneel met afgeronde bovenhoeken en een dunne gekleurde rand,
+            // dat onderaan het scherm doorloopt.
+            Box(Modifier.fillMaxSize().background(Color(0xFF3A1319)))
+            val cardShape = RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp)
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 110.dp)
+                    .width(1046.dp)
+                    .height(900.dp)
+                    .clip(cardShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF0E1D24), Color(0xFF10262B), Color(0xFF241D22), Color(0xFF3A1A22))))
+                    .border(2.dp, Color(0xFFE0314B), cardShape),
+            ) {
+                Box(Modifier.align(Alignment.TopCenter).padding(top = 20.dp).size(700.dp, 340.dp).background(Brush.radialGradient(listOf(Color(0x553E5450), Color.Transparent))))
+            }
+            Column(Modifier.align(Alignment.TopCenter).padding(top = 168.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     if (Repo.profiles.isEmpty()) "Maak je eerste profiel" else "Wie kijkt er?",
-                    fontSize = 44.sp,
-                    fontWeight = FontWeight.Light,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Medium,
                 )
-                Row(Modifier.padding(top = 70.dp), horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(top = 62.dp), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
                     Repo.profiles.forEachIndexed { i, p ->
                         ProfileTile(
                             p = p,
@@ -236,9 +253,9 @@ fun ProfileScreen() {
             if (Repo.profiles.isNotEmpty()) {
                 Text(
                     "Houd ingedrukt om het profiel te beheren",
-                    fontSize = 19.sp,
-                    color = Color(0xFFC9CED1),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp),
+                    fontSize = 15.sp,
+                    color = Color(0x99C9CED1),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp),
                 )
             }
         } else {
@@ -306,27 +323,30 @@ private fun MenuAction(label: String, icon: androidx.compose.ui.graphics.vector.
 
 @Composable
 private fun ProfileTile(p: Profile?, label: String, primary: Boolean, onLong: (() -> Unit)?, onClick: () -> Unit) {
-    val current = p != null && p.id == Repo.activeProfile?.id
-    val size = if (p == null) 96.dp else if (current) 164.dp else 130.dp
-    Column(Modifier.width(190.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        FocusSurface(
-            onClick = onClick,
-            onLongClick = onLong,
-            modifier = Modifier.size(size),
-            shape = CircleShape,
-            container = if (p == null) Color(0x26FFFFFF) else Color.Transparent,
-            focusedContainer = if (p == null) Color(0x55FFFFFF) else Color.Transparent,
-            focusedScale = 1.1f,
-        ) {
-            if (p != null) {
-                ProfileAvatar(p, size)
-                if (current) Box(Modifier.fillMaxSize().border(5.dp, Color.White, CircleShape))
-            } else {
-                Icon(Icons.Outlined.Add, contentDescription = label, modifier = Modifier.align(Alignment.Center).size(44.dp))
+    var focused by remember { mutableStateOf(false) }
+    val size = if (p == null) 62.dp else 82.dp
+    Column(Modifier.width(108.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(92.dp), contentAlignment = Alignment.Center) {
+            FocusSurface(
+                onClick = onClick,
+                onLongClick = onLong,
+                modifier = Modifier.size(size).onFocusChanged { focused = it.hasFocus },
+                shape = CircleShape,
+                container = if (p == null) Color(0x59000000) else Color.Transparent,
+                focusedContainer = if (p == null) Color(0x80000000) else Color.Transparent,
+                focusedScale = 1.12f,
+                showBorder = false,
+            ) {
+                if (p != null) {
+                    ProfileAvatar(p, size)
+                    if (focused) Box(Modifier.fillMaxSize().border(3.dp, Color.White, CircleShape))
+                } else {
+                    Icon(Icons.Outlined.Add, contentDescription = label, modifier = Modifier.align(Alignment.Center).size(30.dp))
+                }
             }
         }
         if (p != null) {
-            Text(label, fontSize = if (current) 24.sp else 21.sp, color = if (current) Color.White else Color(0xFFB8BCC0), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (focused) Color.White else Color(0xFFB8BCC0), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
