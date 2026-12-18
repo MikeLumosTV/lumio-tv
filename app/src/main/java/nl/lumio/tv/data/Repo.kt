@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -112,16 +113,28 @@ object Repo {
     var syncProgress by mutableStateOf(0f)
     var syncDone by mutableStateOf(false)
 
+    private var syncGen = 0
+    private val syncScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+
     private fun syncStart(text: String) {
+        syncGen++
         syncText = text
         syncProgress = 0f
         syncDone = false
     }
 
+    /** Bij 100% laat de ring even zijn laatste stukje lopen en verdwijnt de status daarna; er komt geen aparte "Bijgewerkt"-melding. Start er intussen een nieuwe ronde (bijvoorbeeld de TV-gids na de playlist), dan blijft die staan. */
     private fun syncFinish(ok: Boolean) {
         if (ok) {
             syncProgress = 1f
-            syncDone = true
+            val gen = syncGen
+            syncScope.launch {
+                kotlinx.coroutines.delay(600)
+                if (gen == syncGen) {
+                    syncText = null
+                    syncDone = false
+                }
+            }
         } else {
             syncText = null
         }
@@ -681,11 +694,11 @@ object Repo {
         if (tmdbKey.isBlank()) return
         val key = metaKey(movie, rawName)
         val cur = metas[key] ?: return
-        if (cur.studiosV || !upgrading.add(key)) return
+        if ((cur.studiosV && cur.cert != null) || !upgrading.add(key)) return
         try {
             val c = TitleCleaner.clean(rawName)
             val m = Tmdb.lookup(movie, c.title, c.year) ?: return
-            metas[key] = m.copy(imdbId = cur.imdbId ?: m.imdbId, imdb = cur.imdb ?: m.imdb, rt = cur.rt ?: m.rt, metascore = cur.metascore ?: m.metascore, rated = cur.rated ?: m.rated)
+            metas[key] = m.copy(imdbId = cur.imdbId ?: m.imdbId, imdb = cur.imdb ?: m.imdb, rt = cur.rt ?: m.rt, metascore = cur.metascore ?: m.metascore, rated = cur.rated ?: m.rated, cert = m.cert)
             withContext(Dispatchers.IO) { persistMetaCache() }
         } finally {
             upgrading.remove(key)

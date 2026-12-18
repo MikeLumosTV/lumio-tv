@@ -354,18 +354,19 @@ fun PlayerScreen(item: PlayItem) {
         if (menu != null) {
             val type = if (menu == "subs") C.TRACK_TYPE_TEXT else C.TRACK_TYPE_AUDIO
             Box(Modifier.fillMaxSize().background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
+                // Zelfde stijl als de instellingenpagina's: blauwpaars paneel met een zachte kaart en afgeronde rijen.
                 Column(
                     Modifier
-                        .width(520.dp)
-                        .background(Color(0xFF1C1C1E), RoundedCornerShape(20.dp))
-                        .padding(18.dp),
+                        .width(600.dp)
+                        .background(Color(0xFF585B7C), RoundedCornerShape(32.dp))
+                        .padding(22.dp),
                 ) {
                     val title = when (menu) {
                         "subs" -> "Ondertitels"
                         "audio" -> "Audio"
                         else -> "Info"
                     }
-                    Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp, bottom = 10.dp))
+                    Text(title, fontSize = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 10.dp, bottom = 14.dp))
                     if (menu == "info") {
                         val lines = buildList {
                             add(item.title)
@@ -373,7 +374,7 @@ fun PlayerScreen(item: PlayItem) {
                             if (chips.isNotEmpty()) add(chips.joinToString(" · "))
                             add(if (item.isLive) "Live" else "Duur ${fmtTime(dur)}")
                         }
-                        lines.forEach { Text(it, fontSize = 18.sp, color = Color(0xFFDDDDDD), modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)) }
+                        lines.forEach { Text(it, fontSize = 20.sp, color = Color(0xFFE3E5EE), modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)) }
                         val focus = remember { FocusRequester() }
                         LaunchedEffect(Unit) { focus.requestFocus() }
                         MenuRow("Sluiten", false, Modifier.focusRequester(focus)) { menu = null }
@@ -382,10 +383,14 @@ fun PlayerScreen(item: PlayItem) {
                         val focus = remember { FocusRequester() }
                         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
                         if (opts.isEmpty() || (opts.size == 1 && type == C.TRACK_TYPE_TEXT)) {
-                            Text("Geen sporen beschikbaar", fontSize = 18.sp, color = Color(0xFFBBBBBB), modifier = Modifier.padding(10.dp))
+                            Text("Geen sporen beschikbaar", fontSize = 20.sp, color = Color(0xFFD0D3E0), modifier = Modifier.padding(10.dp))
                             MenuRow("Sluiten", false, Modifier.focusRequester(focus)) { menu = null }
                         } else {
-                            LazyColumn(Modifier.height((opts.size.coerceAtMost(6) * 56).dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LazyColumn(
+                                Modifier.height((opts.size.coerceAtMost(5) * 66 + 20).dp).background(Color(0x14FFFFFF), RoundedCornerShape(28.dp)),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 items(opts.size) { i ->
                                     val o = opts[i]
                                     MenuRow(o.label, o.selected, if (i == 0) Modifier.focusRequester(focus) else Modifier) {
@@ -434,17 +439,17 @@ private fun PlayerIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 private fun MenuRow(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(52.dp),
-        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.fillMaxWidth().height(62.dp),
+        shape = RoundedCornerShape(18.dp),
         container = Color.Transparent,
         focusedContainer = Color.White,
         focusedContent = Color.Black,
         focusedScale = 1.0f,
         showBorder = false,
     ) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 20.sp, modifier = Modifier.weight(1f))
-            if (selected) Text("✓", fontSize = 20.sp)
+        Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 22.sp, modifier = Modifier.weight(1f))
+            if (selected) Text("✓", fontSize = 22.sp)
         }
     }
 }

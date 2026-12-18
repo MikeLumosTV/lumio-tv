@@ -109,20 +109,15 @@ fun SettingsScreen() {
     // Hoofdscherm: links het merk met versie, rechts de lijst met rubrieken. Een rubriek opent over de volle breedte.
     if (page == null) {
         Row(Modifier.fillMaxSize().padding(top = 96.dp, start = 64.dp, end = 64.dp)) {
-            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text("Lumio", fontSize = 88.sp, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp)
-                Text(
-                    Repo.subscriptionText()?.let { "$it ✨" } ?: "Al je live-tv, films en series op één plek",
-                    fontSize = 17.sp,
-                    modifier = Modifier.padding(top = 12.dp).background(Color(0x1AFFFFFF), RoundedCornerShape(16.dp)).padding(horizontal = 20.dp, vertical = 5.dp),
-                )
-                Text("Versie ${nl.lumio.tv.BuildConfig.VERSION_NAME}", fontSize = 16.sp, color = Color(0xFF8E9498), modifier = Modifier.padding(top = 14.dp))
-            }
+            SettingsBrand(Modifier.weight(1f).fillMaxHeight())
             SettingsHub(Modifier.width(560.dp))
         }
         return
     }
-    Box(Modifier.fillMaxSize().padding(top = 96.dp, start = 64.dp, end = 64.dp)) {
+    // Ook een rubriek houdt dezelfde indeling als het hoofdscherm: links het merk, rechts de inhoud.
+    Row(Modifier.fillMaxSize().padding(top = 96.dp, start = 64.dp, end = 64.dp)) {
+        SettingsBrand(Modifier.weight(1f).fillMaxHeight())
+        Box(Modifier.width(if (cur == "xtream" || cur == "m3u" || cur == "edit") 680.dp else 560.dp).fillMaxHeight()) {
         when (cur) {
             "connections" -> ConnectionsPage(back)
             "add" -> AddAccountPage(back)
@@ -142,6 +137,21 @@ fun SettingsScreen() {
             "about" -> AboutPage(back)
             "appearance" -> AppearancePage(back)
         }
+        }
+    }
+}
+
+/** Het merk links op elk instellingenscherm: naam, abonnement en versie. */
+@Composable
+private fun SettingsBrand(modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text("Lumio", fontSize = 88.sp, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp)
+        Text(
+            Repo.subscriptionText()?.let { "$it ✨" } ?: "Al je live-tv, films en series op één plek",
+            fontSize = 17.sp,
+            modifier = Modifier.padding(top = 12.dp).background(Color(0x1AFFFFFF), RoundedCornerShape(16.dp)).padding(horizontal = 20.dp, vertical = 5.dp),
+        )
+        Text("Versie ${nl.lumio.tv.BuildConfig.VERSION_NAME}", fontSize = 16.sp, color = Color(0xFF8E9498), modifier = Modifier.padding(top = 14.dp))
     }
 }
 

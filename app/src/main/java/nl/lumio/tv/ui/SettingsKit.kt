@@ -120,7 +120,7 @@ fun SettingsPage(
     ) {
         // Terug gaat met de Terug-knop van de afstandsbediening; geen pijltje op het scherm.
         Text(title, fontSize = 32.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 12.dp, bottom = 14.dp))
-        Column(Modifier.padding(end = 72.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             header?.invoke()
             sections.forEach { sec ->
                 Column {
@@ -140,14 +140,13 @@ fun SettingsPage(
 
 @Composable
 fun SettingsCard(title: String?, content: @Composable () -> Unit) {
+    // Zoals op het hoofdscherm: een kopje en daaronder losse, afgeronde rijen.
     Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Color(0x14FFFFFF), RoundedCornerShape(28.dp))
-            .padding(10.dp),
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (title != null) {
-            Text(title, fontSize = 15.sp, letterSpacing = 2.sp, color = Color(0xFF9AA3A9), fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 18.dp, top = 10.dp, bottom = 6.dp))
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFFB8BCC0), modifier = Modifier.padding(start = 8.dp, top = 6.dp))
         }
         content()
     }
@@ -220,8 +219,8 @@ private fun RenderItem(item: SItem) {
         }
         is SStep -> {
             val v = item.get()
-            Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(item.label, fontSize = 22.sp, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Color(0x26FFFFFF), RoundedCornerShape(14.dp)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(item.label, fontSize = 20.sp, modifier = Modifier.weight(1f))
                 Text("$v ${item.unit}", fontSize = 19.sp, color = Color(0xFF9AA3A9), modifier = Modifier.padding(end = 14.dp))
                 StepButton("−") { item.set((v - item.step).coerceAtLeast(item.min)) }
                 Box(Modifier.width(8.dp))
@@ -250,10 +249,10 @@ private fun Shell(
 ) {
     FocusSurface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = if (sub != null) 74.dp else 62.dp),
-        shape = RoundedCornerShape(18.dp),
-        container = Color.Transparent,
-        focusedContainer = Color.White,
+        modifier = Modifier.fillMaxWidth().heightIn(min = if (sub != null) 70.dp else 56.dp),
+        shape = RoundedCornerShape(14.dp),
+        container = Color(0x26FFFFFF),
+        focusedContainer = Color(0xF2FFFFFF),
         focusedContent = Color.Black,
         focusedScale = 1.02f,
         showBorder = false,
@@ -266,12 +265,12 @@ private fun Shell(
                 }
                 Box(Modifier.width(20.dp))
             } else if (icon != null) {
-                Icon(icon, contentDescription = null, tint = if (danger) Color(0xFFFF6B6B) else LocalContentColor.current, modifier = Modifier.size(30.dp))
-                Box(Modifier.width(20.dp))
+                Icon(icon, contentDescription = null, tint = if (danger) Color(0xFFFF6B6B) else LocalContentColor.current, modifier = Modifier.size(24.dp))
+                Box(Modifier.width(14.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(label, fontSize = 22.sp, color = if (danger) Color(0xFFFF6B6B) else Color.Unspecified)
-                if (sub != null) Text(sub, fontSize = 16.sp, color = LocalContentColor.current.copy(alpha = 0.55f))
+                Text(label, fontSize = 20.sp, color = if (danger) Color(0xFFFF6B6B) else Color.Unspecified)
+                if (sub != null) Text(sub, fontSize = 15.sp, color = LocalContentColor.current.copy(alpha = 0.55f))
             }
             trailing()
         }

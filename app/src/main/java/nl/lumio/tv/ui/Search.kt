@@ -45,6 +45,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import nl.lumio.tv.data.PlayItem
@@ -55,6 +58,7 @@ fun SearchScreen() {
     var query by remember { mutableStateOf("") }
     var debounced by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
+    val results = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     LaunchedEffect(query) {
         delay(300)
@@ -78,15 +82,29 @@ fun SearchScreen() {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
-                androidx.compose.material3.OutlinedTextField(
+                androidx.compose.material3.TextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { androidx.compose.material3.Text("Zoek films, series en zenders") },
+                    placeholder = { androidx.compose.material3.Text("Zoek films, series en zenders", color = Color(0xFFB4B8C8)) },
+                    leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Search, contentDescription = null, tint = Color(0xFFD0D3E0)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(30.dp),
+                    colors = androidx.compose.material3.TextFieldDefaults.colors(
+                        focusedContainerColor = Color(0x38FFFFFF),
+                        unfocusedContainerColor = Color(0x26FFFFFF),
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        cursorColor = Color.White,
+                    ),
                     modifier = Modifier
                         .weight(1f)
-                        .focusRequester(focus),
+                        .focusRequester(focus)
+                        // Omlaag in het zoekveld gaat naar de resultaten of tegels eronder.
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == androidx.compose.ui.input.key.KeyEventType.KeyDown && ev.key == androidx.compose.ui.input.key.Key.DirectionDown) {
+                                runCatching { results.requestFocus() }.isSuccess
+                            } else false
+                        },
                 )
             }
             FocusSurface(
@@ -112,10 +130,10 @@ fun SearchScreen() {
             }
         }
         if (debounced.length < 2 && query.isBlank()) {
-            CategoryGrid()
+            CategoryGrid(results)
             return@Column
         }
-        LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
+        LazyColumn(modifier = Modifier.focusRequester(results).focusGroup(), contentPadding = PaddingValues(bottom = 48.dp)) {
             if (shows.isNotEmpty()) item {
                 ContentRow("Series", shows) { s -> ShowPoster(s) { Nav.open(Overlay.ShowDetail(s)) } }
             }
@@ -139,7 +157,7 @@ private fun yearOf(m: Movie): Int? = (TitleCleaner.clean(m.name).year ?: m.year)
 
 /** Zoeken zonder tekst: een raster met categorieën (Trending, Populair, genres, decennia). */
 @Composable
-private fun CategoryGrid() {
+private fun CategoryGrid(requester: FocusRequester) {
     val showMissing = Repo.sbool("show_missing", false)
     val decades by produceState(emptyList<Tile>(), Repo.uniqueMovies) {
         value = withContext(Dispatchers.Default) {
@@ -174,7 +192,7 @@ private fun CategoryGrid() {
     }
     LazyVerticalGrid(
         columns = GridCells.Fixed(5),
-        modifier = Modifier.fillMaxSize().focusGroup(),
+        modifier = Modifier.fillMaxSize().focusRequester(requester).focusGroup(),
         contentPadding = PaddingValues(start = 64.dp, end = 64.dp, top = 12.dp, bottom = 48.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -193,13 +211,13 @@ private fun TileCard(t: Tile) {
     FocusSurface(
         onClick = { Nav.open(Overlay.Collection(t.label + (t.sub?.let { " · $it" } ?: ""), t.items)) },
         modifier = Modifier.fillMaxWidth().height(116.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(17.dp),
         focusedScale = 1.08f,
     ) {
         AsyncImage(model = meta?.backdrop ?: fallback, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x22000000), 1f to Color(0xCC000000))))
         androidx.compose.foundation.layout.Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            TvText(t.label, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+            TvText(t.label, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2)
             if (t.sub != null) TvText(t.sub, fontSize = 12.sp, color = Color(0xFFD6DDD6))
         }
     }

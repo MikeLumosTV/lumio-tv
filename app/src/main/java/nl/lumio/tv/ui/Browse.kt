@@ -37,7 +37,7 @@ fun MoviesScreen() {
     }
     val rows = catPrefs("films", rememberRowDefs("films"))
     val noMissing = hideMissing()
-    LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), contentPadding = PaddingValues(top = 100.dp, bottom = 48.dp)) {
+    LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), contentPadding = PaddingValues(top = 132.dp, bottom = 48.dp)) {
         item { GenreFilter(true) }
         items(rows.filter { it.visible }, key = { it.id }) { p ->
             when {
@@ -74,7 +74,7 @@ fun ShowsScreen() {
     }
     val rows = catPrefs("series", rememberRowDefs("series"))
     val noMissing = hideMissing()
-    LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), contentPadding = PaddingValues(top = 100.dp, bottom = 48.dp)) {
+    LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), contentPadding = PaddingValues(top = 132.dp, bottom = 48.dp)) {
         item { GenreFilter(false) }
         items(rows.filter { it.visible }, key = { it.id }) { p ->
             when {

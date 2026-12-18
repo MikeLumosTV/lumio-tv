@@ -29,6 +29,8 @@ data class Meta(
     val rt: Int? = null,
     val metascore: Int? = null,
     val rated: String? = null,
+    /** Kijkwijzer-/leeftijdsclassificatie van TMDB ("-" als onbekend); vangnet als OMDb geen leeftijd geeft. */
+    val cert: String? = null,
     val cast: List<CastMember> = emptyList(),
     val studios: List<Pair<String, String?>> = emptyList(),
     val episodes: Int? = null,
@@ -51,7 +53,7 @@ fun Meta.toJson(): JSONObject = JSONObject()
     .put("year", year ?: JSONObject.NULL).put("genres", JSONArray(genres))
     .put("runtime", runtime ?: JSONObject.NULL).put("seasons", seasons ?: JSONObject.NULL).put("episodes", episodes ?: JSONObject.NULL).put("studiosV", studiosV)
     .put("imdbId", imdbId ?: JSONObject.NULL).put("imdb", imdb ?: JSONObject.NULL).put("rt", rt ?: JSONObject.NULL)
-    .put("metascore", metascore ?: JSONObject.NULL).put("rated", rated ?: JSONObject.NULL)
+    .put("metascore", metascore ?: JSONObject.NULL).put("rated", rated ?: JSONObject.NULL).put("cert", cert ?: JSONObject.NULL)
     .put("cast", JSONArray().also { arr -> cast.forEach { arr.put(JSONArray().put(it.name).put(it.role).put(it.photo ?: "")) } })
     .put("studios", JSONArray().also { arr -> studios.forEach { arr.put(JSONArray().put(it.first).put(it.second ?: "")) } })
     .put("info", JSONArray().also { arr -> info.forEach { arr.put(JSONArray().put(it.first).put(it.second)) } })
@@ -77,6 +79,7 @@ fun metaFromJson(o: JSONObject): Meta {
         rt = if (o.isNull("rt")) null else o.optInt("rt"),
         metascore = if (o.isNull("metascore")) null else o.optInt("metascore"),
         rated = o.s("rated"),
+        cert = o.s("cert"),
         cast = o.optJSONArray("cast")?.let { a -> List(a.length()) { i -> a.getJSONArray(i).let { CastMember(it.optString(0), it.optString(1), it.optString(2).ifBlank { null }) } } }.orEmpty(),
         studios = o.optJSONArray("studios")?.let { a -> List(a.length()) { i -> a.getJSONArray(i).let { it.optString(0) to it.optString(1).ifBlank { null } } } }.orEmpty(),
         info = o.optJSONArray("info")?.let { a -> List(a.length()) { i -> a.getJSONArray(i).let { it.optString(0) to it.optString(1) } } }.orEmpty(),
@@ -150,11 +153,35 @@ object Tmdb {
             studiosV = true,
             info = buildInfo(d, movie, runtime),
             imdbId = d.s("imdb_id") ?: d.optJSONObject("external_ids")?.s("imdb_id"),
+            cert = certOf(d, movie),
             cast = castList(d),
             studios = d.optJSONArray("production_companies")?.let { a ->
                 List(a.length()) { i -> a.getJSONObject(i).let { it.optString("name") to it.s("logo_path")?.let { p -> IMG + "w185" + p } } }
             }.orEmpty().filter { it.second != null }.take(4),
         )
+    }
+
+    /** Leeftijdsclassificatie: eerst Nederland (Kijkwijzer), anders Verenigde Staten; "-" als er geen is. */
+    private fun certOf(d: JSONObject, movie: Boolean): String {
+        fun pick(country: String): String? {
+            if (movie) {
+                val arr = d.optJSONObject("release_dates")?.optJSONArray("results") ?: return null
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (o.optString("iso_3166_1") != country) continue
+                    val rd = o.optJSONArray("release_dates") ?: continue
+                    for (j in 0 until rd.length()) rd.getJSONObject(j).optString("certification").takeIf { it.isNotBlank() }?.let { return it }
+                }
+            } else {
+                val arr = d.optJSONObject("content_ratings")?.optJSONArray("results") ?: return null
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (o.optString("iso_3166_1") == country) o.optString("rating").takeIf { it.isNotBlank() }?.let { return it }
+                }
+            }
+            return null
+        }
+        return pick("NL") ?: pick("US") ?: "-"
     }
 
     private fun names(a: JSONArray?, key: String = "name"): List<String> =
@@ -212,7 +239,7 @@ object Tmdb {
         }
         val first = results?.optJSONObject(0) ?: return null
         val id = first.getInt("id")
-        val details = get("$kind/$id", "&append_to_response=images,credits,external_ids&include_image_language=nl,en,null")
+        val details = get("$kind/$id", "&append_to_response=images,credits,external_ids," + (if (movie) "release_dates" else "content_ratings") + "&include_image_language=nl,en,null")
         return parse(details, movie)
     }
 

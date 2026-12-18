@@ -94,12 +94,8 @@ fun LumioApp() {
 
     Box(Modifier.fillMaxSize()) {
         // Op Live TV hoort geen filmachtergrond: daar staat een eigen kleurvlak.
-        val bgBrush = when {
-            !Repo.profilePicked -> androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF5A5878), Color(0xFF45445C)), radius = 1400f)
-            Nav.stack.isEmpty() && (Nav.tab == NavTab.Live || Nav.tab == NavTab.Settings) ->
-                androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF394B70), Color(0xFF666D8E), Color(0xFF3A4163)))
-            else -> androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF050608), Color(0xFF1A1C22), Color(0xFF3A3F48)))
-        }
+        // Eén achtergrondkleur voor alle schermen (blauwpaars, zoals Live in het voorbeeld); alleen de profielkeuze heeft een eigen vlak.
+        val bgBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF585B7C))
         Box(Modifier.fillMaxSize().background(bgBrush))
         if (Nav.addingPlaylist) {
             AddPlaylistFlow { Nav.addingPlaylist = false }
@@ -148,6 +144,13 @@ fun LumioApp() {
                             }
                         }
                         TopBar(searchActive = false, modifier = Modifier.align(Alignment.TopCenter))
+                        // Terug op Start (bijvoorbeeld vanuit een film): de focus hoort bij de rijen te staan, niet bij het profielicoon.
+                        if (Nav.tab == NavTab.Start) {
+                            LaunchedEffect(Unit) {
+                                delay(250)
+                                runCatching { Nav.contentFocus.requestFocus() }
+                            }
+                        }
                         if (Repo.error != null && Nav.tab != NavTab.Settings) {
                             Text(
                                 Repo.error.orEmpty(),
@@ -210,12 +213,12 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = 72.dp)
-                .size(52.dp)
-                .border(2.dp, Color(0xFFE2C25A), RoundedCornerShape(11.dp)),
+                .size(52.dp),
             shape = RoundedCornerShape(11.dp),
             container = prof?.tint() ?: Color(0xFF8A6A4A),
             focusedContainer = prof?.tint() ?: Color(0xFF8A6A4A),
             focusedScale = 1.12f,
+            showBorder = false,
         ) {
             Text(prof?.avatar?.ifBlank { null } ?: prof?.name?.take(1)?.uppercase() ?: "L", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
         }

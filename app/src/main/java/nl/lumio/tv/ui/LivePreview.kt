@@ -2,6 +2,9 @@ package nl.lumio.tv.ui
 
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,6 +39,7 @@ fun LivePreview(ch: Channel, modifier: Modifier = Modifier) {
     var url by remember { mutableStateOf(ch.url) }
     var triedTs by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var firstFrame by remember { mutableStateOf(false) }
 
     val exo = remember {
         val ds = DefaultHttpDataSource.Factory()
@@ -48,6 +52,7 @@ fun LivePreview(ch: Channel, modifier: Modifier = Modifier) {
 
     DisposableEffect(exo) {
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() { firstFrame = true }
             override fun onPlayerError(e: PlaybackException) {
                 if (url.endsWith(".m3u8") && !triedTs) {
                     triedTs = true
@@ -67,6 +72,7 @@ fun LivePreview(ch: Channel, modifier: Modifier = Modifier) {
     LaunchedEffect(ch.id) {
         triedTs = false
         failed = false
+        firstFrame = false
         url = ch.url
     }
     LaunchedEffect(url) {
@@ -84,10 +90,18 @@ fun LivePreview(ch: Channel, modifier: Modifier = Modifier) {
                     useController = false
                     isFocusable = false
                     isFocusableInTouchMode = false
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                 }
             },
         )
+        // Tot het eerste beeld er is: geen laadcirkel, maar een rustig wachtbeeld met het zenderlogo.
+        if (!firstFrame && !failed) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF3A3D5C)), contentAlignment = Alignment.Center) {
+                if (ch.logo != null) {
+                    coil.compose.AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.size(width = 140.dp, height = 70.dp))
+                }
+            }
+        }
         if (failed) {
             Text("Preview niet beschikbaar", fontSize = 16.sp, color = Color(0xFFDDDDDD), modifier = Modifier.align(Alignment.Center))
         }

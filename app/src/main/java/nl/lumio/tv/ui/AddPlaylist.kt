@@ -51,7 +51,7 @@ fun AddPlaylistFlow(onClose: () -> Unit) {
     BackHandler { if (type != null) type = null else onClose() }
     val t = type
     // Zachte paarsgrijze achtergrond, zoals de voorbeeldpagina.
-    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF5A5878), Color(0xFF45445C)), radius = 1100f))) {
+    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF585B7C), Color(0xFF585B7C))))) {
         if (t == null) ProtocolChooser { type = it } else AddPlaylistForm(t, onClose)
     }
 }
