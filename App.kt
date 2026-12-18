@@ -1,0 +1,256 @@
+package nl.lumio.tv.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
+import nl.lumio.tv.data.Repo
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun LumioApp() {
+    val top = Nav.stack.lastOrNull()
+    BackHandler(enabled = top != null) { Nav.back() }
+    LaunchedEffect(Unit) {
+        Nav.tab = when (Repo.sget("startpage", "start")) {
+            "live" -> NavTab.Live
+            "films" -> NavTab.Films
+            "series" -> NavTab.Series
+            else -> NavTab.Start
+        }
+        if (Repo.source != null) {
+            Repo.load()
+            if (Repo.error == null) Repo.refreshEpg()
+        }
+        if (Repo.sbool("auto_update", true)) nl.lumio.tv.data.Updater.check()
+        // Automatisch vernieuwen volgens de instelling per playlist (nooit handmatig).
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            if (Repo.source == null || Repo.loading || Nav.stack.lastOrNull() is Overlay.Player) continue
+            val now = System.currentTimeMillis()
+            fun due(stamp: String, key: String) =
+                Repo.autoInterval(key)?.let { now - (Repo.sget(stamp, "0").toLongOrNull() ?: 0L) >= it } == true
+            if (due("last_content", "auto_content")) {
+                Repo.load()
+                if (Repo.error == null) Repo.refreshEpg()
+            } else if (due("last_epg", "auto_epg")) {
+                Repo.refreshEpg()
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        AmbientBackground()
+        if (Nav.addingPlaylist) {
+            BackHandler { Nav.addingPlaylist = false }
+            ConnectionScreen(onConnected = { Nav.addingPlaylist = false }) { Nav.addingPlaylist = false }
+            return@Box
+        }
+        if (Repo.source == null) {
+            WelcomeScreen()
+            return@Box
+        }
+        if (!Repo.profilePicked) {
+            ProfileScreen()
+            return@Box
+        }
+        if (top !is Overlay.Player) UpdateDialog()
+        when (top) {
+            is Overlay.Player -> PlayerScreen(top.item)
+            is Overlay.MovieDetail -> MovieDetailScreen(top.movie)
+            is Overlay.ShowDetail -> ShowDetailScreen(top.show)
+            is Overlay.ManageRows -> ManageRowsScreen(top.screen)
+            Overlay.ManageContent -> ManageContentScreen()
+            is Overlay.Search -> {
+                SearchScreen()
+                TopBar(searchActive = true, modifier = Modifier.align(Alignment.TopCenter))
+            }
+            null -> {
+                val needsSetup = Repo.source == null && Nav.tab != NavTab.Settings
+                when {
+                    needsSetup -> EmptyState("Voeg eerst je bron toe bij Instellingen › Verbindingen.")
+                    else -> when (Nav.tab) {
+                        NavTab.Start -> HomeScreen()
+                        NavTab.Live -> LiveScreen()
+                        NavTab.Series -> ShowsScreen()
+                        NavTab.Films -> MoviesScreen()
+                        NavTab.Settings -> SettingsScreen()
+                    }
+                }
+                TopBar(searchActive = false, modifier = Modifier.align(Alignment.TopCenter))
+                androidx.compose.foundation.layout.Column(
+                    Modifier.align(Alignment.TopEnd).padding(top = 84.dp, end = 100.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SyncBadge()
+                    ExpiryBadge()
+                }
+                if (Repo.error != null && Nav.tab != NavTab.Settings) {
+                    Text(
+                        Repo.error.orEmpty(),
+                        fontSize = 16.sp,
+                        color = Color(0xFFFF8A80),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class NavEntry(val tab: NavTab?, val icon: ImageVector, val label: String?)
+
+private val START = NavEntry(NavTab.Start, Icons.Outlined.Home, "Start")
+private val SEARCH = NavEntry(null, Icons.Outlined.Search, null)
+private val SETTINGS = NavEntry(NavTab.Settings, Icons.Outlined.Settings, null)
+private val OPTIONAL = mapOf(
+    "live" to NavEntry(NavTab.Live, Icons.Outlined.Tv, "Live TV"),
+    "series" to NavEntry(NavTab.Series, Icons.Outlined.VideoLibrary, "Series"),
+    "films" to NavEntry(NavTab.Films, Icons.Outlined.Movie, "Films"),
+)
+
+/** Start, zoeken en instellingen staan altijd in het menu; de rest bepaalt de gebruiker. */
+private fun menuEntries(): List<NavEntry> = buildList {
+    add(START)
+    Repo.rowPrefs("menu", rowDefs("menu")).filter { it.visible }.forEach { p -> OPTIONAL[p.id]?.let { add(it) } }
+    add(SEARCH)
+    add(SETTINGS)
+}
+
+/** Menubalk bovenaan: profiel links, pil met tabs in het midden, klok rechts. */
+@Composable
+fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(top = 26.dp)) {
+        val prof = Repo.activeProfile
+        FocusSurface(
+            onClick = { Repo.profilePicked = false },
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 120.dp)
+                .size(48.dp),
+            shape = CircleShape,
+            container = prof?.tint() ?: Color(0xFF8A6A4A),
+            focusedContainer = prof?.tint() ?: Color(0xFF8A6A4A),
+            focusedScale = 1.12f,
+        ) {
+            Text(prof?.name?.take(1)?.uppercase() ?: "L", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+        }
+        Row(
+            Modifier
+                .align(Alignment.Center)
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color(0x59000000))
+                .padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            menuEntries().forEach { e ->
+                val selected = if (e.tab == null) searchActive else (!searchActive && Nav.tab == e.tab)
+                FocusSurface(
+                    onClick = {
+                        if (e.tab == null) {
+                            if (Nav.stack.lastOrNull() !is Overlay.Search) Nav.open(Overlay.Search)
+                        } else {
+                            Nav.stack.clear()
+                            Nav.tab = e.tab
+                        }
+                    },
+                    shape = RoundedCornerShape(21.dp),
+                    container = if (selected) Color(0x38FFFFFF) else Color.Transparent,
+                    focusedContainer = Color.White,
+                    focusedContent = Color.Black,
+                    focusedScale = 1.04f,
+                    showBorder = false,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = if (e.label == null) 16.dp else 18.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(e.icon, contentDescription = e.label ?: "Zoeken of instellingen", modifier = Modifier.size(24.dp))
+                        if (e.label != null) {
+                            Text(e.label, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            }
+        }
+        Clock(Modifier.align(Alignment.CenterEnd).padding(end = 100.dp))
+    }
+}
+
+@Composable
+private fun Clock(modifier: Modifier = Modifier) {
+    val pattern = if (Repo.sget("timefmt", "24") == "12") "h:mm a" else "HH:mm"
+    val fmt = remember(pattern) { SimpleDateFormat(pattern, Locale.getDefault()) }
+    var now by remember { mutableStateOf(fmt.format(Date())) }
+    LaunchedEffect(fmt) {
+        while (true) {
+            now = fmt.format(Date())
+            delay(15_000)
+        }
+    }
+    Text(now, fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = modifier)
+}
+
+/** Niet-bedienbaar voorbeeld van het menu; volgt direct de keuzes in "Menu aanpassen". */
+@Composable
+internal fun MenuPreview() {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(26.dp))
+            .background(Color(0x59000000))
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        menuEntries().forEachIndexed { i, e ->
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(21.dp))
+                    .background(if (i == 0) Color(0x38FFFFFF) else Color.Transparent)
+                    .padding(horizontal = if (e.label == null) 16.dp else 18.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(e.icon, contentDescription = e.label, modifier = Modifier.size(24.dp))
+                if (e.label != null) {
+                    Text(e.label, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+    }
+}

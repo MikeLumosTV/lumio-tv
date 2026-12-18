@@ -1,0 +1,657 @@
+package nl.lumio.tv.data
+
+import nl.lumio.tv.BuildConfig
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+object Repo {
+    private lateinit var prefs: SharedPreferences
+    private lateinit var metaFile: File
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
+        .build()
+
+    /** Alle playlists. Ids van zenders, films, series en mappen beginnen met het id van hun playlist ("p1~123"). */
+    val sources = mutableStateListOf<Source>()
+    val source: Source? get() = sources.firstOrNull()
+    /** Playlist die in Verbindingen is gekozen om te bewerken; null = nieuwe playlist. */
+    var editingId by mutableStateOf<String?>(null)
+    private val apis = HashMap<String, XtreamApi>()
+    val accounts = mutableStateMapOf<String, AccountInfo>()
+
+    fun sourceName(sid: String): String =
+        sources.firstOrNull { it.id == sid }?.let { it.name.ifBlank { it.username }.ifBlank { null } } ?: "Playlist"
+    fun sourceOf(id: String): String = id.substringBefore('~', "")
+    fun rawId(id: String): String = id.substringAfter('~')
+    fun newSourceId(): String { var n = 1; while (sources.any { it.id == "p$n" }) n++; return "p$n" }
+    var catalog by mutableStateOf(Catalog())
+    var account by mutableStateOf<AccountInfo?>(null)
+
+    // Voortgang van het bijwerken (playlist/EPG); de balk rechtsboven toont dit.
+    var expiryNotice by mutableStateOf<String?>(null)
+    var expiryDate by mutableStateOf("")
+    var expiryUrgent by mutableStateOf(false)
+    private var expiryShown = false
+
+    /** Toont (één keer per start) een melding als de playlist bijna verloopt. */
+    private fun checkExpiry() {
+        if (expiryShown || !sbool("n_expiry", true)) return
+        // Kies de playlist die het eerst verloopt (van alle playlists met een einddatum).
+        val (sid, exp) = sources.mapNotNull { src -> accounts[src.id]?.expiresAt?.let { src.id to it } }.minByOrNull { it.second } ?: return
+        val ms = exp * 1000
+        val days = Math.floorDiv(ms - System.currentTimeMillis(), 86_400_000L)
+        val limit = sget("n_expiry_days", "7").toLongOrNull() ?: 7L
+        if (days > limit) return
+        expiryShown = true
+        expiryUrgent = days <= 3
+        val who = if (sources.size > 1) "Playlist ${sourceName(sid)}" else "Je playlist"
+        expiryDate = "Verloopt op " + java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale("nl", "NL")).format(java.util.Date(ms))
+        expiryNotice = when {
+            ms < System.currentTimeMillis() -> "$who is verlopen"
+            days <= 0L -> "$who verloopt vandaag"
+            days == 1L -> "$who verloopt morgen"
+            else -> "$who verloopt over $days dagen"
+        }
+    }
+
+    var syncText by mutableStateOf<String?>(null)
+    var syncProgress by mutableStateOf(0f)
+    var syncDone by mutableStateOf(false)
+
+    private fun syncStart(text: String) {
+        syncText = text
+        syncProgress = 0f
+        syncDone = false
+    }
+
+    private fun syncFinish(ok: Boolean) {
+        if (ok) {
+            syncProgress = 1f
+            syncDone = true
+        } else {
+            syncText = null
+        }
+    }
+
+    /** Haalt de TV-gids van de eerste zenders opnieuw op, met voortgang. */
+    suspend fun refreshEpg() {
+        if (apis.isEmpty()) return
+        syncStart("TV-gids bijwerken")
+        try {
+            epgCache.clear()
+            val chunks = catalog.channels.take(60).chunked(6)
+            coroutineScope {
+                chunks.forEachIndexed { i, grp ->
+                    grp.map { async { epg(it, 3) } }.forEach { it.await() }
+                    syncProgress = (i + 1f) / chunks.size
+                }
+            }
+            sput("last_epg", System.currentTimeMillis().toString())
+            syncFinish(true)
+        } catch (e: CancellationException) {
+            syncFinish(false)
+            throw e
+        } catch (e: Exception) {
+            syncFinish(false)
+        }
+    }
+    var loading by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    val profiles = mutableStateListOf<Profile>()
+    var activeProfile by mutableStateOf<Profile?>(null)
+    /** Backdrop van de huidige hero-slide; vormt de wazige achtergrond van de hele app. */
+    var ambient by mutableStateOf<String?>(null)
+    var profilePicked by mutableStateOf(false)
+    var wallPosters by mutableStateOf<List<String>>(emptyList())
+
+    /** Live TV: "list" (lijst met preview) of "guide" (TV-gids). */
+    var liveView by mutableStateOf("list")
+    var liveFolder by mutableStateOf<String?>(null)
+    var liveSelected by mutableStateOf<String?>(null)
+    var liveSidebar by mutableStateOf(false)
+    private val epgCache = ConcurrentHashMap<String, Pair<Long, List<EpgItem>>>()
+
+    var tmdbKey by mutableStateOf("")
+    var omdbKey by mutableStateOf("")
+    var dynamicBg by mutableStateOf(true)
+    /** Wazige hero-slide als achtergrond van de hele app. */
+    var ambientOn by mutableStateOf(true)
+    private val scoreDone: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    var trendingMovies by mutableStateOf<List<Movie>>(emptyList())
+        private set
+    var trendingShows by mutableStateOf<List<Show>>(emptyList())
+        private set
+
+    val continueWatching = mutableStateListOf<WatchItem>()
+    val recentChannelIds = mutableStateListOf<String>()
+
+    /** TMDB-gegevens die al zijn opgehaald, op sleutel (zie [metaKey]). */
+    val metas = mutableStateMapOf<String, Meta>()
+    private val misses: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val inflight: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private var unsaved = 0
+
+
+    lateinit var appContext: Context
+        private set
+
+    fun init(ctx: Context) {
+        appContext = ctx.applicationContext
+        prefs = ctx.getSharedPreferences("lumio", Context.MODE_PRIVATE)
+        metaFile = File(ctx.filesDir, "tmdb_cache.json")
+        val saved = prefs.getString("sources", null)
+        if (saved != null) {
+            val arr = JSONArray(saved)
+            for (k in 0 until arr.length()) {
+                val o = arr.getJSONObject(k)
+                sources += Source(o.optString("type"), o.optString("server"), o.optString("username"), o.optString("password"), o.optString("m3u"), o.optString("name"), o.optString("id", "p${k + 1}"))
+            }
+        } else {
+            prefs.getString("type", null)?.let { type ->
+                sources += Source(
+                    type = type,
+                    server = prefs.getString("server", "").orEmpty(),
+                    username = prefs.getString("username", "").orEmpty(),
+                    password = prefs.getString("password", "").orEmpty(),
+                    m3uUrl = prefs.getString("m3u", "").orEmpty(),
+                    name = prefs.getString("pl_name", "").orEmpty(),
+                    id = "p1",
+                )
+            }
+        }
+        tmdbKey = BuildConfig.TMDB_API_KEY
+        Tmdb.apiKey = tmdbKey
+        omdbKey = BuildConfig.OMDB_API_KEY
+        dynamicBg = prefs.getBoolean("dynbg", true)
+        ambientOn = true // hoort vast bij het thema Frosted glass
+        liveView = prefs.getString("liveview", "list") ?: "list"
+        prefs.all.forEach { (k, v) -> if (k.startsWith("set_") && v is String) settings[k.removePrefix("set_")] = v }
+        loadProfiles()
+        loadMetaCache()
+    }
+
+    // ---- Profielen (altijd bewaard, los van de playlist) ---------------------------------
+
+    private fun pk(base: String) = base + "_" + (activeProfile?.id ?: "none")
+
+    private fun loadProfiles() {
+        val text = prefs.getString("profiles", null) ?: return
+        try {
+            val arr = JSONArray(text)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                profiles += Profile(o.optString("id"), o.optString("name"), o.optInt("color"))
+            }
+        } catch (e: Exception) {
+            // beschadigde data negeren
+        }
+    }
+
+    private fun saveProfiles() {
+        val arr = JSONArray()
+        profiles.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("color", it.color)) }
+        prefs.edit().putString("profiles", arr.toString()).apply()
+    }
+
+    fun addProfile(name: String, color: Int): Profile {
+        val p = Profile(System.currentTimeMillis().toString(), name.trim(), color)
+        profiles += p
+        saveProfiles()
+        return p
+    }
+
+    fun updateProfile(p: Profile, name: String, color: Int) {
+        val i = profiles.indexOfFirst { it.id == p.id }
+        if (i < 0) return
+        val np = p.copy(name = name.trim(), color = color)
+        profiles[i] = np
+        if (activeProfile?.id == p.id) activeProfile = np
+        saveProfiles()
+    }
+
+    fun deleteProfile(p: Profile) {
+        profiles.removeAll { it.id == p.id }
+        prefs.edit().remove("progress_${p.id}").remove("recent_${p.id}").apply()
+        if (activeProfile?.id == p.id) {
+            activeProfile = null
+            continueWatching.clear()
+            recentChannelIds.clear()
+        }
+        saveProfiles()
+    }
+
+    /** Kiest een profiel en laadt zijn eigen "Verder kijken" en recente zenders. */
+    fun selectProfile(p: Profile) {
+        activeProfile = p
+        continueWatching.clear()
+        recentChannelIds.clear()
+        prefs.getString(pk("recent"), null)?.split(',')?.filter { it.isNotBlank() }?.let { recentChannelIds.addAll(it) }
+        loadProgress()
+        profilePicked = true
+    }
+
+    // ---- Indeling van rijen (per profiel en per scherm) ----------------------------------
+
+    val layouts = mutableStateMapOf<String, List<RowPref>>()
+
+    private fun lk(screen: String) = "layout_${screen}_${activeProfile?.id ?: "none"}"
+
+    private fun readLayout(key: String): List<RowPref>? {
+        val text = prefs.getString(key, null) ?: return null
+        return try {
+            val arr = JSONArray(text)
+            List(arr.length()) { i -> arr.getJSONObject(i).let { RowPref(it.optString("id"), it.optBoolean("v", true)) } }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Opgeslagen volgorde en zichtbaarheid, aangevuld met nieuwe rijen (zichtbaar, achteraan). */
+    fun rowPrefs(screen: String, defs: List<RowDef>): List<RowPref> {
+        val key = lk(screen)
+        val saved = layouts[key] ?: readLayout(key) ?: emptyList()
+        val ids = defs.map { it.id }.toSet()
+        val kept = saved.filter { it.id in ids }
+        val known = kept.map { it.id }.toSet()
+        return kept + defs.filter { it.id !in known }.map { RowPref(it.id, true) }
+    }
+
+    fun saveRowPrefs(screen: String, list: List<RowPref>) {
+        val key = lk(screen)
+        layouts[key] = list
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("v", it.visible)) }
+        prefs.edit().putString(key, arr.toString()).apply()
+    }
+
+    fun resetRowPrefs(screen: String) {
+        val key = lk(screen)
+        layouts.remove(key)
+        prefs.edit().remove(key).apply()
+    }
+
+    suspend fun loadWall() {
+        if (wallPosters.isNotEmpty() || tmdbKey.isBlank()) return
+        wallPosters = Tmdb.posterWall()
+    }
+
+    // ---- Algemene instellingen (sleutel/waarde, blijven bewaard) --------------------------
+
+    val settings = mutableStateMapOf<String, String>()
+
+    fun sget(key: String, def: String): String = settings[key] ?: def
+    fun sbool(key: String, def: Boolean): Boolean = (settings[key] ?: def.toString()) == "true"
+
+    fun sput(key: String, value: String) {
+        settings[key] = value
+        prefs.edit().putString("set_$key", value).apply()
+    }
+
+    /** Interval voor automatisch vernieuwen in ms; null = alleen bij het opstarten. */
+    fun autoInterval(key: String): Long? = when (sget(key, "start")) {
+        "1h" -> 3_600_000L
+        "3h" -> 3 * 3_600_000L
+        "6h" -> 6 * 3_600_000L
+        "12h" -> 12 * 3_600_000L
+        "day" -> 24 * 3_600_000L
+        else -> null
+    }
+
+    fun clearEpg() = epgCache.clear()
+
+    private fun persistSources() {
+        val arr = JSONArray()
+        sources.forEach { arr.put(JSONObject().put("id", it.id).put("type", it.type).put("server", it.server).put("username", it.username).put("password", it.password).put("m3u", it.m3uUrl).put("name", it.name)) }
+        prefs.edit().putString("sources", arr.toString()).apply()
+    }
+
+    /** Verwijdert alle playlists; de app toont daarna weer het welkomstscherm. Profielen blijven bestaan. */
+    fun clearSource() {
+        sources.clear()
+        persistSources()
+        catalog = Catalog()
+        apis.clear()
+        accounts.clear()
+        epgCache.clear()
+        account = null
+    }
+
+    /** Verwijdert één playlist en laat de rest staan. */
+    fun removeSource(id: String) {
+        sources.removeAll { it.id == id }
+        persistSources()
+        apis.remove(id)
+        accounts.remove(id)
+        account = sources.firstOrNull()?.let { accounts[it.id] }
+        catalog = Catalog(
+            liveCategories = catalog.liveCategories.filter { it.sourceId != id },
+            channels = catalog.channels.filter { sourceOf(it.id) != id },
+            movieCategories = catalog.movieCategories.filter { it.sourceId != id },
+            movies = catalog.movies.filter { sourceOf(it.id) != id },
+            showCategories = catalog.showCategories.filter { it.sourceId != id },
+            shows = catalog.shows.filter { sourceOf(it.id) != id },
+        )
+        if (editingId == id) editingId = null
+    }
+
+    fun saveSource(s: Source) {
+        val i = sources.indexOfFirst { it.id == s.id }
+        if (i >= 0) sources[i] = s else sources += s
+        persistSources()
+    }
+
+    fun saveTmdbKey(key: String) {
+        val k = key.trim()
+        prefs.edit().putString("tmdb", k).apply()
+        tmdbKey = k.ifBlank { BuildConfig.TMDB_API_KEY }
+        Tmdb.apiKey = tmdbKey
+        misses.clear()
+    }
+
+    fun saveOmdbKey(key: String) {
+        prefs.edit().putString("omdb", key.trim()).apply()
+        omdbKey = key.trim().ifBlank { BuildConfig.OMDB_API_KEY }
+        scoreDone.clear()
+    }
+
+    fun saveLiveView(v: String) {
+        liveView = v
+        prefs.edit().putString("liveview", v).apply()
+    }
+
+    fun saveAmbient(on: Boolean) {
+        ambientOn = on
+        prefs.edit().putBoolean("ambient", on).apply()
+    }
+
+    fun saveDynamicBg(on: Boolean) {
+        dynamicBg = on
+        prefs.edit().putBoolean("dynbg", on).apply()
+    }
+
+    /** Haalt IMDb- en Rotten Tomatoes-scores op voor één titel (alleen op detailschermen). */
+    suspend fun ensureScores(movie: Boolean, rawName: String) {
+        if (omdbKey.isBlank()) return
+        val key = metaKey(movie, rawName)
+        val m = metas[key] ?: return
+        val id = m.imdbId ?: return
+        if (m.imdb != null || !scoreDone.add(key)) return
+        val s = Tmdb.scores(id, omdbKey) ?: return
+        metas[key] = m.copy(imdb = s.first, rt = s.second)
+        persistMetaCache()
+    }
+
+    suspend fun load() {
+        val list = sources.toList()
+        if (list.isEmpty()) return
+        loading = true
+        error = null
+        syncStart("Playlist bijwerken")
+        val total = list.size * 6f
+        val done = java.util.concurrent.atomic.AtomicInteger(0)
+        val tick = { syncProgress = 0.1f + 0.9f * done.incrementAndGet() / total }
+        val failures = mutableListOf<String>()
+        var merged = Catalog()
+        try {
+            withContext(Dispatchers.IO) {
+                for (s in list) {
+                    val sid = s.id
+                    fun p(x: String) = "$sid~$x"
+                    try {
+                        if (s.type == "xtream") {
+                            val a = XtreamApi(s.server, s.username, s.password, http)
+                            accounts[sid] = a.authenticate()
+                            apis[sid] = a
+                            syncProgress = 0.1f
+                            val r = coroutineScope {
+                                val lc = async { a.liveCategories().also { tick() } }
+                                val ch = async { a.channels().also { tick() } }
+                                val mc = async { a.movieCategories().also { tick() } }
+                                val mv = async { a.movies().also { tick() } }
+                                val sc = async { a.showCategories().also { tick() } }
+                                val sh = async { a.shows().also { tick() } }
+                                Catalog(
+                                    liveCategories = lc.await(), channels = ch.await(),
+                                    movieCategories = mc.await(), movies = mv.await(),
+                                    showCategories = sc.await(), shows = sh.await(),
+                                )
+                            }
+                            merged = Catalog(
+                                liveCategories = merged.liveCategories + r.liveCategories.map { it.copy(id = p(it.id), sourceId = sid) },
+                                channels = merged.channels + r.channels.map { it.copy(id = p(it.id), categoryId = p(it.categoryId)) },
+                                movieCategories = merged.movieCategories + r.movieCategories.map { it.copy(id = p(it.id), sourceId = sid) },
+                                movies = merged.movies + r.movies.map { it.copy(id = p(it.id), categoryId = p(it.categoryId)) },
+                                showCategories = merged.showCategories + r.showCategories.map { it.copy(id = p(it.id), sourceId = sid) },
+                                shows = merged.shows + r.shows.map { it.copy(id = p(it.id), categoryId = p(it.categoryId)) },
+                            )
+                        } else {
+                            val req = Request.Builder().url(s.m3uUrl.trim()).header("User-Agent", USER_AGENT).build()
+                            val text = http.newCall(req).execute().use { r ->
+                                if (!r.isSuccessful) throw IllegalStateException("Server antwoordde met code ${r.code}")
+                                r.body?.string().orEmpty()
+                            }
+                            val (cats, ch) = M3uParser.parse(text)
+                            apis.remove(sid)
+                            repeat(6) { tick() }
+                            merged = Catalog(
+                                liveCategories = merged.liveCategories + cats.map { it.copy(id = p(it.id), sourceId = sid) },
+                                channels = merged.channels + ch.map { it.copy(id = p(it.id), categoryId = p(it.categoryId)) },
+                                movieCategories = merged.movieCategories, movies = merged.movies,
+                                showCategories = merged.showCategories, shows = merged.shows,
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failures += (if (list.size > 1) sourceName(sid) + ": " else "") + (e.message ?: "Onbekende fout bij het laden")
+                    }
+                }
+            }
+            catalog = merged.copy(
+                movies = merged.movies.sortedByDescending { it.added },
+                shows = merged.shows.sortedByDescending { it.added },
+            )
+            account = list.firstOrNull()?.let { accounts[it.id] }
+            if (failures.isNotEmpty()) error = failures.joinToString("; ")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "Onbekende fout bij het laden"
+        } finally {
+            loading = false
+            syncFinish(error == null)
+        }
+        if (error == null) {
+            sput("last_content", System.currentTimeMillis().toString())
+            checkExpiry()
+        }
+        loadTrending()
+    }
+
+    suspend fun epg(channel: Channel, limit: Int = 3): List<EpgItem> = withContext(Dispatchers.IO) {
+        val key = channel.id + ":" + limit
+        val now = System.currentTimeMillis()
+        epgCache[key]?.let { (t, v) -> if (now - t < 5 * 60_000) return@withContext v }
+        try {
+            val v = apis[sourceOf(channel.id)]?.shortEpg(rawId(channel.id), limit).orEmpty()
+            if (v.isNotEmpty()) epgCache[key] = now to v
+            v
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun episodes(show: Show): List<Episode> = withContext(Dispatchers.IO) {
+        val a = apis[sourceOf(show.id)] ?: throw IllegalStateException("Geen Xtream-verbinding actief")
+        val sid = sourceOf(show.id)
+        a.episodes(rawId(show.id)).map { it.copy(id = "$sid~${it.id}") }
+    }
+
+    // ---- TMDB ----------------------------------------------------------------------------
+
+    fun metaKey(movie: Boolean, rawName: String): String {
+        val c = TitleCleaner.clean(rawName)
+        return (if (movie) "m:" else "s:") + TitleCleaner.norm(c.title) + "|" + (c.year ?: "")
+    }
+
+    /** Haalt TMDB-gegevens op voor een IPTV-titel (als er een sleutel is) en bewaart ze. */
+    suspend fun ensureMeta(movie: Boolean, rawName: String) {
+        if (tmdbKey.isBlank()) return
+        val key = metaKey(movie, rawName)
+        if (metas.containsKey(key) || misses.contains(key)) return
+        if (!inflight.add(key)) return
+        try {
+            val c = TitleCleaner.clean(rawName)
+            val m = Tmdb.lookup(movie, c.title, c.year)
+            if (m != null) metas[key] = m else misses.add(key)
+            if (++unsaved >= 25) persistMetaCache()
+        } finally {
+            inflight.remove(key)
+        }
+    }
+
+    private suspend fun loadTrending() {
+        if (tmdbKey.isBlank()) {
+            trendingMovies = emptyList()
+            trendingShows = emptyList()
+            return
+        }
+        val c = catalog
+        val tm = Tmdb.trending(true)
+        val ts = Tmdb.trending(false)
+        withContext(Dispatchers.Default) {
+            val movieIndex = c.movies.groupBy { TitleCleaner.norm(TitleCleaner.clean(it.name).title) }
+            val showIndex = c.shows.groupBy { TitleCleaner.norm(TitleCleaner.clean(it.name).title) }
+            trendingMovies = tm.mapNotNull { t ->
+                (movieIndex[TitleCleaner.norm(t.title)] ?: movieIndex[TitleCleaner.norm(t.original)])?.firstOrNull()
+            }.distinct().take(10)
+            trendingShows = ts.mapNotNull { t ->
+                (showIndex[TitleCleaner.norm(t.title)] ?: showIndex[TitleCleaner.norm(t.original)])?.firstOrNull()
+            }.distinct().take(10)
+        }
+    }
+
+    fun persistMetaCache() {
+        unsaved = 0
+        try {
+            val found = JSONObject()
+            metas.forEach { (k, v) -> found.put(k, v.toJson()) }
+            val root = JSONObject().put("found", found).put("miss", JSONArray(misses.toList()))
+            metaFile.writeText(root.toString())
+        } catch (e: Exception) {
+            // cache is een extraatje, fouten negeren
+        }
+    }
+
+    private fun loadMetaCache() {
+        try {
+            if (!metaFile.exists()) return
+            val root = JSONObject(metaFile.readText())
+            val found = root.optJSONObject("found")
+            found?.keys()?.forEach { k ->
+                val o = found.getJSONObject(k)
+                if (o.has("cast")) metas[k] = metaFromJson(o) // oudere cache zonder cast wordt opnieuw opgehaald
+            }
+            val miss = root.optJSONArray("miss")
+            if (miss != null) for (i in 0 until miss.length()) misses.add(miss.getString(i))
+        } catch (e: Exception) {
+            // beschadigde cache negeren
+        }
+    }
+
+    fun clearCaches() {
+        metas.clear()
+        misses.clear()
+        continueWatching.clear()
+        recentChannelIds.clear()
+        prefs.edit().remove(pk("progress")).remove(pk("recent")).apply()
+        try {
+            metaFile.delete()
+        } catch (e: Exception) {
+        }
+    }
+
+    // ---- Recente zenders -----------------------------------------------------------------
+
+    fun addRecentChannel(id: String) {
+        recentChannelIds.remove(id)
+        recentChannelIds.add(0, id)
+        while (recentChannelIds.size > 20) recentChannelIds.removeAt(recentChannelIds.lastIndex)
+        prefs.edit().putString(pk("recent"), recentChannelIds.joinToString(",")).apply()
+    }
+
+    // ---- Verder kijken -------------------------------------------------------------------
+
+    fun saveProgress(item: PlayItem, positionMs: Long, durationMs: Long) {
+        if (item.isLive || durationMs <= 0) return
+        continueWatching.removeAll { it.key == item.key }
+        // Alleen bewaren als je ver genoeg bent, maar nog niet klaar.
+        if (positionMs > 15_000 && positionMs < durationMs - 30_000) {
+            continueWatching.add(
+                0,
+                WatchItem(item.key, item.title, item.subtitle, item.url, item.image, positionMs, durationMs),
+            )
+        }
+        while (continueWatching.size > 20) continueWatching.removeAt(continueWatching.lastIndex)
+        persistProgress()
+    }
+
+    private fun persistProgress() {
+        val arr = JSONArray()
+        continueWatching.forEach { w ->
+            arr.put(
+                JSONObject()
+                    .put("key", w.key).put("title", w.title).put("subtitle", w.subtitle)
+                    .put("url", w.url).put("image", w.image ?: JSONObject.NULL)
+                    .put("pos", w.positionMs).put("dur", w.durationMs),
+            )
+        }
+        prefs.edit().putString(pk("progress"), arr.toString()).apply()
+    }
+
+    private fun loadProgress() {
+        val text = prefs.getString(pk("progress"), null) ?: return
+        try {
+            val arr = JSONArray(text)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                continueWatching += WatchItem(
+                    key = o.optString("key"),
+                    title = o.optString("title"),
+                    subtitle = o.optString("subtitle"),
+                    url = o.optString("url"),
+                    image = o.s("image"),
+                    positionMs = o.optLong("pos"),
+                    durationMs = o.optLong("dur"),
+                )
+            }
+        } catch (e: Exception) {
+            // beschadigde data negeren
+        }
+    }
+}

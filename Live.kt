@@ -1,0 +1,602 @@
+package nl.lumio.tv.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import nl.lumio.tv.data.Channel
+import nl.lumio.tv.data.EpgItem
+import nl.lumio.tv.data.PlayItem
+import nl.lumio.tv.data.Repo
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class FolderDef(val key: String, val title: String, val channels: List<Channel>)
+
+private val TimeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+private val DayKeyFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
+
+private fun fmtTime(sec: Long) = TimeFmt.format(Date(sec * 1000))
+
+/** Eerste keer OK: preview in beeld. Nogmaals OK op dezelfde zender: volledig scherm. */
+private fun openChannel(ch: Channel) {
+    if (Repo.liveSelected == ch.id) {
+        Nav.open(Overlay.Player(PlayItem("live:${ch.id}", ch.name, "Live", ch.url, ch.logo, true)))
+    } else {
+        Repo.liveSelected = ch.id
+    }
+}
+
+private fun leftOpensSidebar(ev: androidx.compose.ui.input.key.KeyEvent): Boolean {
+    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && !Repo.liveSidebar) {
+        Repo.liveSidebar = true
+        return true
+    }
+    return false
+}
+
+@Composable
+private fun rememberNowSec(): Long {
+    val now by produceState(System.currentTimeMillis() / 1000) {
+        while (true) {
+            delay(30_000)
+            value = System.currentTimeMillis() / 1000
+        }
+    }
+    return now
+}
+
+@Composable
+private fun rememberEpg(ch: Channel?): List<EpgItem>? {
+    val epg by produceState<List<EpgItem>?>(null, ch?.id) {
+        value = null
+        value = if (ch == null) emptyList() else Repo.epg(ch, 8).sortedBy { it.start }
+    }
+    return epg
+}
+
+@Composable
+fun LiveScreen() {
+    val c = Repo.catalog
+    if (c.channels.isEmpty()) {
+        EmptyState("Geen zenders gevonden. Controleer je verbinding bij Instellingen.")
+        return
+    }
+    val byCat = remember(c) { c.channels.groupBy { it.categoryId } }
+    val byId = remember(c) { c.channels.associateBy { it.id } }
+    val recentIds = Repo.recentChannelIds.toList()
+    val catOrder = catPrefs("live", rememberRowDefs("live"))
+    val folders = remember(c, recentIds, catOrder) {
+        buildList {
+            add(FolderDef("recent", "Recent bekeken", recentIds.mapNotNull { byId[it] }))
+            val cats = c.liveCategories.associateBy { "cat:${it.id}" }
+            catOrder.filter { it.visible }.forEach { p ->
+                val cat = cats[p.id] ?: return@forEach
+                byCat[cat.id]?.let { add(FolderDef(p.id, cat.name, it)) }
+            }
+        }
+    }
+    val folder = folders.firstOrNull { it.key == Repo.liveFolder } ?: folders.getOrNull(1) ?: folders[0]
+    val sidebar = Repo.liveSidebar
+    val contentFocus = remember { FocusRequester() }
+    val sideFocus = remember { FocusRequester() }
+    var focusedId by remember { mutableStateOf<String?>(null) }
+    val firstRun = remember { booleanArrayOf(true) }
+
+    BackHandler(enabled = sidebar) { Repo.liveSidebar = false }
+    LaunchedEffect(sidebar) {
+        delay(80)
+        if (sidebar) {
+            runCatching { sideFocus.requestFocus() }
+        } else if (!firstRun[0] || Repo.liveSelected != null) {
+            runCatching { contentFocus.requestFocus() }
+        }
+        firstRun[0] = false
+    }
+
+    val selectedCh = Repo.liveSelected?.let { byId[it] }
+    val shown = selectedCh ?: folder.channels.firstOrNull { it.id == focusedId } ?: folder.channels.firstOrNull()
+
+    Row(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = sidebar,
+            enter = expandHorizontally() + fadeIn(),
+            exit = shrinkHorizontally() + fadeOut(),
+        ) {
+            Sidebar(folders, folder.key, sideFocus) { key ->
+                Repo.liveFolder = key
+                Repo.liveSelected = null
+                Repo.liveSidebar = false
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            if (Repo.liveView == "guide") {
+                GuideMode(folder, shown, selectedCh, contentFocus) { focusedId = it }
+            } else {
+                ListMode(folder, shown, selectedCh?.id, sidebar, contentFocus) { focusedId = it }
+            }
+        }
+    }
+}
+
+// ---- Mappen links -----------------------------------------------------------------------------
+
+@Composable
+private fun Sidebar(folders: List<FolderDef>, currentKey: String, focus: FocusRequester, onPick: (String) -> Unit) {
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = folders.indexOfFirst { it.key == currentKey }.coerceAtLeast(0))
+    LazyColumn(
+        state = state,
+        modifier = Modifier.width(300.dp).fillMaxHeight(),
+        contentPadding = PaddingValues(start = 24.dp, end = 12.dp, top = 100.dp, bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items(folders, key = { it.key }) { f ->
+            val current = f.key == currentKey
+            FocusSurface(
+                onClick = { onPick(f.key) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .then(if (current) Modifier.focusRequester(focus) else Modifier)
+                    .onPreviewKeyEvent { ev ->
+                        if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight) {
+                            Repo.liveSidebar = false
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                shape = RoundedCornerShape(26.dp),
+                container = if (current) Color(0x33FFFFFF) else Color.Transparent,
+                focusedContainer = Color.White,
+                focusedContent = Color.Black,
+                focusedScale = 1.02f,
+                showBorder = false,
+            ) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (f.key == "recent") Icons.Outlined.History else Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Text(
+                        f.title.uppercase(),
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---- Weergave 1: lijst met preview --------------------------------------------------------------
+
+@Composable
+private fun ListMode(
+    folder: FolderDef,
+    shown: Channel?,
+    selectedId: String?,
+    sidebar: Boolean,
+    contentFocus: FocusRequester,
+    onFocus: (String) -> Unit,
+) {
+    val now = rememberNowSec()
+    val focusIdx = folder.channels.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = focusIdx)
+    Row(Modifier.fillMaxSize().padding(top = 96.dp, start = if (sidebar) 8.dp else 48.dp, end = 48.dp, bottom = 16.dp)) {
+        Column(Modifier.width(if (sidebar) 380.dp else 466.dp)) {
+            Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(folder.title.uppercase(), fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.padding(start = 6.dp).size(26.dp))
+            }
+            if (folder.channels.isEmpty()) {
+                EmptyState("Nog geen zenders bekeken.")
+            } else {
+                LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                    itemsIndexed(folder.channels, key = { _, ch -> ch.id }) { i, ch ->
+                        ChannelRow(
+                            ch = ch,
+                            selected = ch.id == selectedId,
+                            now = now,
+                            modifier = if (i == focusIdx) Modifier.focusRequester(contentFocus) else Modifier,
+                            onFocus = { onFocus(ch.id) },
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.width(24.dp))
+        if (shown != null) {
+            RightPanel(shown, preview = selectedId != null, compact = sidebar, now = now, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun ChannelRow(ch: Channel, selected: Boolean, now: Long, modifier: Modifier, onFocus: () -> Unit) {
+    val epg = rememberEpg(ch)
+    val current = epg?.firstOrNull { it.start <= now && it.end > now }
+    FocusSurface(
+        onClick = { openChannel(ch) },
+        modifier = modifier
+            .fillMaxWidth()
+            .height(72.dp)
+            .onFocusChanged { if (it.hasFocus) onFocus() }
+            .onPreviewKeyEvent { leftOpensSidebar(it) },
+        shape = RoundedCornerShape(14.dp),
+        container = if (selected) Color(0x4DFFFFFF) else Color(0x26FFFFFF),
+        focusedContainer = Color(0x66FFFFFF),
+        focusedScale = 1.02f,
+    ) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(64.dp, 48.dp), contentAlignment = Alignment.Center) {
+                if (ch.logo != null) {
+                    AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                }
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(ch.name.uppercase(), fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    current?.title ?: if (epg == null) "" else "Live",
+                    fontSize = 15.sp,
+                    color = Color(0xFFD6DDD6),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (current != null) {
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
+                    Text(fmtTime(current.start) + " – " + fmtTime(current.end), fontSize = 13.sp, color = Color(0xFFD6DDD6), maxLines = 1)
+                    Box(Modifier.padding(top = 6.dp).width(96.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
+                        val total = (current.end - current.start).coerceAtLeast(1)
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(((now - current.start).toFloat() / total).coerceIn(0f, 1f)).background(Color.White))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RightPanel(ch: Channel, preview: Boolean, compact: Boolean, now: Long, modifier: Modifier) {
+    val epg = rememberEpg(ch)
+    val items = epg.orEmpty()
+    val current = items.firstOrNull { it.start <= now && it.end > now }
+    val upcoming = items.filter { it.start >= (current?.end ?: now) }
+    Column(
+        modifier.fillMaxHeight().then(if (compact) Modifier.widthIn(max = 460.dp) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        PreviewBox(ch, preview, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        if (compact) {
+            InfoCard(ch, current, epg == null, now, 3, Modifier.fillMaxWidth().weight(1f))
+            UpNextCard(upcoming, now, Modifier.fillMaxWidth().weight(1f))
+        } else {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                InfoCard(ch, current, epg == null, now, 5, Modifier.weight(1.25f).fillMaxHeight())
+                UpNextCard(upcoming, now, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewBox(ch: Channel, playing: Boolean, modifier: Modifier) {
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFF0C0F0D))) {
+        if (playing) {
+            LivePreview(ch, Modifier.fillMaxSize())
+        } else {
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (ch.logo != null) AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.size(120.dp, 60.dp))
+                Text("Druk op OK voor een preview", fontSize = 15.sp, color = MutedText, modifier = Modifier.padding(top = 8.dp))
+            }
+        }
+        Text(
+            "LIVE",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(10.dp)
+                .background(Color(0x99000000), RoundedCornerShape(12.dp))
+                .padding(horizontal = 10.dp, vertical = 3.dp),
+        )
+        if (playing) {
+            Text(
+                "Nogmaals OK voor volledig scherm",
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(8.dp)
+                    .background(Color(0x99000000), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoCard(ch: Channel, current: EpgItem?, loading: Boolean, now: Long, descLines: Int, modifier: Modifier) {
+    Column(modifier.background(Color(0x33FFFFFF), RoundedCornerShape(18.dp)).padding(18.dp)) {
+        Text(current?.title ?: ch.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val desc = when {
+            current != null -> current.description
+            loading -> "Programma laden…"
+            else -> "Geen programma-informatie beschikbaar."
+        }
+        if (desc.isNotBlank()) {
+            Text(desc, fontSize = 15.sp, lineHeight = 21.sp, color = Color(0xFFE3E9E3), maxLines = descLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        if (current != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(fmtTime(current.start) + " – " + fmtTime(current.end), fontSize = 15.sp, color = Color(0xFFD6DDD6))
+                Box(Modifier.padding(horizontal = 12.dp).weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
+                    val total = (current.end - current.start).coerceAtLeast(1)
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(((now - current.start).toFloat() / total).coerceIn(0f, 1f)).background(Color.White))
+                }
+                Text("${((current.end - now) / 60).coerceAtLeast(0)} min", fontSize = 15.sp, color = Color(0xFFD6DDD6))
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpNextCard(upcoming: List<EpgItem>, now: Long, modifier: Modifier) {
+    val today = DayKeyFmt.format(Date(now * 1000))
+    Column(modifier.background(Color(0x33FFFFFF), RoundedCornerShape(18.dp)).padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Text("STRAKS", fontSize = 13.sp, letterSpacing = 2.sp, color = MutedText, fontWeight = FontWeight.Medium)
+        var shownTomorrow = false
+        upcoming.take(4).forEach { p ->
+            if (!shownTomorrow && DayKeyFmt.format(Date(p.start * 1000)) != today) {
+                shownTomorrow = true
+                Text("MORGEN", fontSize = 13.sp, letterSpacing = 2.sp, color = MutedText, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
+            }
+            Row(Modifier.padding(top = 6.dp)) {
+                Text(fmtTime(p.start), fontSize = 15.sp, color = Color(0xFFD6DDD6), modifier = Modifier.width(56.dp))
+                Text(p.title, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+// ---- Weergave 2: TV-gids -------------------------------------------------------------------------
+
+private val DP_PER_MIN: Dp = 8.dp
+private val LOGO_W = 120.dp
+private const val SPAN_MIN = 360
+private val ROW_COLORS = listOf(
+    Color(0xFF572A2C), Color(0xFF2B4558), Color(0xFF2F5A35), Color(0xFF55402A),
+    Color(0xFF522828), Color(0xFF2C4060), Color(0xFF55502A), Color(0xFF4F2A58),
+)
+
+@Composable
+private fun GuideMode(
+    folder: FolderDef,
+    shown: Channel?,
+    selected: Channel?,
+    contentFocus: FocusRequester,
+    onFocus: (String) -> Unit,
+) {
+    val now = rememberNowSec()
+    val startSec = remember { System.currentTimeMillis() / 1000 / 1800 * 1800 - 1800 }
+    val hScroll = rememberScrollState()
+    val totalWidth = DP_PER_MIN * SPAN_MIN
+    val epg = rememberEpg(shown)
+    val current = epg?.firstOrNull { it.start <= now && it.end > now }
+    val focusIdx = folder.channels.indexOfFirst { it.id == selected?.id }.coerceAtLeast(0)
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = focusIdx)
+
+    Column(Modifier.fillMaxSize().padding(top = 96.dp)) {
+        Row(Modifier.fillMaxWidth().height(164.dp).padding(horizontal = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(folder.title.uppercase(), fontSize = 14.sp, letterSpacing = 2.sp, color = MutedText, fontWeight = FontWeight.Medium)
+                if (shown != null) {
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(84.dp, 52.dp), contentAlignment = Alignment.Center) {
+                            if (shown.logo != null) AsyncImage(model = shown.logo, contentDescription = shown.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                        }
+                        Column(Modifier.padding(start = 14.dp)) {
+                            Text(shown.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(current?.title ?: if (epg == null) "" else "Live", fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (current != null) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(fmtTime(current.start) + " – " + fmtTime(current.end), fontSize = 15.sp, color = Color(0xFFD6DDD6))
+                                    Box(Modifier.padding(horizontal = 10.dp).width(110.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
+                                        val total = (current.end - current.start).coerceAtLeast(1)
+                                        Box(Modifier.fillMaxHeight().fillMaxWidth(((now - current.start).toFloat() / total).coerceIn(0f, 1f)).background(Color.White))
+                                    }
+                                    Text("${((current.end - now) / 60).coerceAtLeast(0)} min", fontSize = 15.sp, color = Color(0xFFD6DDD6))
+                                }
+                            }
+                        }
+                    }
+                    if (current != null && current.description.isNotBlank()) {
+                        Text(current.description, fontSize = 14.sp, color = Color(0xFFD6DDD6), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+            }
+            if (shown != null) {
+                Spacer(Modifier.width(24.dp))
+                PreviewBox(shown, selected != null, Modifier.width(272.dp).aspectRatio(16f / 9f))
+            }
+        }
+        if (folder.channels.isEmpty()) {
+            EmptyState("Nog geen zenders bekeken.")
+            return@Column
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 48.dp + LOGO_W + 8.dp).height(30.dp)) {
+            Box(Modifier.weight(1f).horizontalScroll(hScroll)) {
+                Box(Modifier.width(totalWidth)) {
+                    for (i in 0 until SPAN_MIN / 30) {
+                        Text(fmtTime(startSec + i * 1800L), fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.offset(x = DP_PER_MIN * (i * 30)))
+                    }
+                }
+            }
+        }
+        LazyColumn(
+            state = state,
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 48.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(folder.channels, key = { _, ch -> ch.id }) { i, ch ->
+                GuideRow(
+                    ch = ch,
+                    selected = ch.id == selected?.id,
+                    startSec = startSec,
+                    nowSec = now,
+                    totalWidth = totalWidth,
+                    hScroll = hScroll,
+                    color = ROW_COLORS[(ch.id.hashCode() and 0x7fffffff) % ROW_COLORS.size],
+                    logoModifier = if (i == focusIdx) Modifier.focusRequester(contentFocus) else Modifier,
+                    onFocus = { onFocus(ch.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideRow(
+    ch: Channel,
+    selected: Boolean,
+    startSec: Long,
+    nowSec: Long,
+    totalWidth: Dp,
+    hScroll: androidx.compose.foundation.ScrollState,
+    color: Color,
+    logoModifier: Modifier,
+    onFocus: () -> Unit,
+) {
+    val epg = rememberEpg(ch)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .onFocusChanged { if (it.hasFocus) onFocus() },
+    ) {
+        FocusSurface(
+            onClick = { openChannel(ch) },
+            modifier = logoModifier
+                .size(LOGO_W, 56.dp)
+                .onPreviewKeyEvent { leftOpensSidebar(it) },
+            shape = RoundedCornerShape(10.dp),
+            container = if (selected) Color(0xFF3A463B) else Color(0xFF1B221C),
+            focusedContainer = Color(0xFF2A332B),
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (ch.logo != null) {
+                    Box(Modifier.size(84.dp, 40.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFE8E3D8))) {
+                        AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
+                    }
+                } else {
+                    Text(ch.name, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(4.dp))
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hScroll)) {
+            Box(Modifier.width(totalWidth).fillMaxHeight()) {
+                val items = epg.orEmpty().filter { it.end > startSec }
+                if (items.isEmpty()) {
+                    ProgramBlock(0.dp, DP_PER_MIN * 120, if (epg == null) "…" else "Live kijken", ch.name, color) { openChannel(ch) }
+                } else {
+                    items.forEach { p ->
+                        val x0 = (((p.start - startSec).coerceAtLeast(0)) / 60f) * DP_PER_MIN.value
+                        val x1 = (((p.end - startSec).coerceAtMost(SPAN_MIN * 60L)) / 60f) * DP_PER_MIN.value
+                        if (x1 - x0 > 20f) {
+                            ProgramBlock(
+                                x = x0.dp,
+                                width = (x1 - x0).dp - 6.dp,
+                                title = p.title.ifBlank { "Programma" },
+                                time = fmtTime(p.start) + " – " + fmtTime(p.end),
+                                color = if (p.start <= nowSec && p.end > nowSec) color else color.copy(alpha = 0.7f),
+                            ) { openChannel(ch) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgramBlock(x: Dp, width: Dp, title: String, time: String, color: Color, onClick: () -> Unit) {
+    FocusSurface(
+        onClick = onClick,
+        modifier = Modifier
+            .offset(x = x)
+            .size(width, 56.dp),
+        shape = RoundedCornerShape(10.dp),
+        container = color,
+        focusedContainer = color.copy(alpha = 1f),
+        focusedScale = 1.02f,
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
+            Text(title, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(time, fontSize = 14.sp, color = Color(0xB3FFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}

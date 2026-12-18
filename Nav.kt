@@ -1,0 +1,72 @@
+package nl.lumio.tv.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import nl.lumio.tv.data.Movie
+import nl.lumio.tv.data.PlayItem
+import nl.lumio.tv.data.Repo
+import nl.lumio.tv.data.Show
+
+enum class NavTab(val label: String) {
+    Start("Start"),
+    Live("Live"),
+    Films("Films"),
+    Series("Series"),
+    Settings("Instellingen"),
+}
+
+sealed interface Overlay {
+    data class Player(val item: PlayItem) : Overlay
+    data class MovieDetail(val movie: Movie) : Overlay
+    data class ShowDetail(val show: Show) : Overlay
+    data object Search : Overlay
+    data class ManageRows(val screen: String) : Overlay
+    data object ManageContent : Overlay
+}
+
+object Nav {
+    var tab by mutableStateOf(NavTab.Start)
+    var addingPlaylist by mutableStateOf(false)
+    var settingsPage by mutableStateOf<String?>(null)
+    val stack = mutableStateListOf<Overlay>()
+
+    fun open(o: Overlay) {
+        if (o is Overlay.Player && launchExternal(o.item)) return
+        stack.add(o)
+    }
+
+    /** Start een externe speler (VLC of een zelf gekozen app) als dat in de instellingen staat. Geeft true als dat gelukt is. */
+    private fun launchExternal(item: PlayItem): Boolean {
+        val choice = Repo.sget(if (item.isLive) "player_live" else "player_vod", "internal")
+        if (choice == "internal") return false
+        val ctx = Repo.appContext
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(item.url), if (item.isLive) "application/x-mpegURL" else "video/*")
+            putExtra("title", item.title)
+            if (item.startMs > 0) putExtra("position", item.startMs.toInt())
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (choice == "vlc") setPackage("org.videolan.vlc")
+        }
+        return try {
+            ctx.startActivity(if (choice == "vlc") intent else Intent.createChooser(intent, "Speel af met").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (e: Exception) {
+            Toast.makeText(ctx, "Die speler is niet gevonden, de ingebouwde speler wordt gebruikt.", Toast.LENGTH_LONG).show()
+            false
+        }
+    }
+
+    fun back(): Boolean {
+        if (stack.isEmpty()) return false
+        stack.removeAt(stack.lastIndex)
+        return true
+    }
+
+    fun playMovie(m: Movie, startMs: Long = 0L) =
+        open(Overlay.Player(PlayItem("movie:${m.id}", m.name, "", m.url, m.poster, false, startMs)))
+}
