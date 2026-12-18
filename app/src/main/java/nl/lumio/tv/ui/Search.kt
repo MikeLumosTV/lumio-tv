@@ -24,6 +24,12 @@ import nl.lumio.tv.data.Movie
 import nl.lumio.tv.data.Show
 import nl.lumio.tv.data.TitleCleaner
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
+import androidx.tv.material3.Icon
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,17 +72,44 @@ fun SearchScreen() {
     }
 
     Column(Modifier.fillMaxSize().padding(top = 100.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
-            androidx.compose.material3.OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = { androidx.compose.material3.Text("Zoek films, series en zenders") },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 64.dp)
-                    .focusRequester(focus),
-            )
+        val voice = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
+            val text = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!text.isNullOrBlank()) query = text
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { androidx.compose.material3.Text("Zoek films, series en zenders") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focus),
+                )
+            }
+            FocusSurface(
+                onClick = {
+                    runCatching {
+                        voice.launch(
+                            android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "nl-NL")
+                                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Zeg wat je zoekt"),
+                        )
+                    }
+                },
+                modifier = Modifier.size(60.dp),
+                shape = CircleShape,
+                container = Color(0x33FFFFFF),
+                focusedContainer = Color.White,
+                focusedContent = Color.Black,
+                focusedScale = 1.08f,
+                showBorder = false,
+            ) {
+                Icon(Icons.Outlined.Mic, contentDescription = "Spraak", modifier = Modifier.align(Alignment.Center).size(30.dp))
+            }
         }
         if (debounced.length < 2 && query.isBlank()) {
             CategoryGrid()

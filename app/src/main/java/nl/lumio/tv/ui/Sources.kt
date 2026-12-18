@@ -110,8 +110,8 @@ object Sources {
         return SourceChoice(name.trim(), container, b.distinct(), codec, Repo.sourceName(Repo.sourceOf(itemId)))
     }
 
-    fun movieCategory(m: Movie) = Repo.catalog.movieCategories.firstOrNull { it.id == m.categoryId }?.name
-    fun showCategory(s: Show) = Repo.catalog.showCategories.firstOrNull { it.id == s.categoryId }?.name
+    fun movieCategory(m: Movie) = Repo.catName(Repo.catalog.movieCategories.firstOrNull { it.id == m.categoryId }?.name)
+    fun showCategory(s: Show) = Repo.catName(Repo.catalog.showCategories.firstOrNull { it.id == s.categoryId }?.name)
 }
 
 /** Lijst met bronnen in een grote kaart: titel, containertype en badges voor kwaliteit, geluid en taal. */

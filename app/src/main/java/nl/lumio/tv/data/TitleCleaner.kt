@@ -73,10 +73,18 @@ object TitleCleaner {
     }
 
     /** Mapnaam zonder landcode, kwaliteit en schreeuwletters: "NL | ACTION 4K" wordt "Action". */
+    private val catEmoji = Regex("""[\uD83C-\uDBFF\uDC00-\uDFFF\u2600-\u27BF\uFE0F\u200D]""")
+    private val catSuper = Regex("""[\u1D00-\u1DBF\u2070-\u209F]+""")
+    private val catCodeBrackets = Regex("""[\[(]\s*(?:[A-Z]{2,3}|MULTI)\s*[\])]""")
+    private val catCodeLead = Regex("""^\s*(?:NL|BE|DE|FR|UK|GB|US|EN|ES|IT|TR|PT|PL|AR|RU|MULTI|VOD)\s+(?=\S)""")
+
     fun category(raw: String): String {
-        var s = raw.trim()
+        var s = catEmoji.replace(raw.trim(), " ")
+        s = catSuper.replace(s, " ")
+        s = catCodeBrackets.replace(s, " ").trim()
         repeat(3) { s = pipePrefix.replace(s, "") }
         s = prefix.replace(s, "")
+        s = catCodeLead.replace(s, "")
         s = channelTags.replace(s, " ")
         s = symbols.replace(s, " ")
         s = dashes.replace(s, " ")

@@ -19,6 +19,10 @@ android {
         // Standaard TMDB/OMDb-sleutels, ingebakken tijdens de build (zie README). Gebruikers hoeven niets in te vullen.
         buildConfigField("String", "TMDB_API_KEY", "\"${System.getenv("TMDB_API_KEY") ?: ""}\"")
         buildConfigField("String", "OMDB_API_KEY", "\"${System.getenv("OMDB_API_KEY") ?: ""}\"")
+        // Koppelen met Trakt en Simkl (zie README): sleutels van je eigen aangemaakte apps.
+        buildConfigField("String", "TRAKT_CLIENT_ID", "\"${System.getenv("TRAKT_CLIENT_ID") ?: ""}\"")
+        buildConfigField("String", "TRAKT_CLIENT_SECRET", "\"${System.getenv("TRAKT_CLIENT_SECRET") ?: ""}\"")
+        buildConfigField("String", "SIMKL_CLIENT_ID", "\"${System.getenv("SIMKL_CLIENT_ID") ?: ""}\"")
     }
 
     // Vaste sleutel, zodat een update altijd over de vorige versie heen geïnstalleerd kan worden.

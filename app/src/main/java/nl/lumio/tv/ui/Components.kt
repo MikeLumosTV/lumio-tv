@@ -128,9 +128,9 @@ fun PosterCard(
 ) {
     // De poster waar je op staat wordt een breed kaartje met titellogo, zoals op Apple TV.
     var focused by remember { mutableStateOf(false) }
-    val wide = focused && wideImage != null
+    val wide = false
     val w by androidx.compose.animation.core.animateDpAsState(if (wide) 300.dp else 150.dp, androidx.compose.animation.core.tween(200), label = "posterWidth")
-    val label = badge ?: rank?.let { "#$it Vandaag" }
+    val label: String? = null
     Column(Modifier.width(w)) {
         FocusSurface(
             onClick = onClick,
@@ -310,10 +310,10 @@ fun <T> ContentRow(
     onMore: (() -> Unit)? = null,
     card: @Composable (T) -> Unit,
 ) {
-    Column(Modifier.padding(top = 12.dp)) {
+    Column(Modifier.padding(top = 4.dp)) {
         SectionTitle(title, chevron, Modifier.padding(start = 64.dp))
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 64.dp, vertical = 14.dp),
+            contentPadding = PaddingValues(horizontal = 64.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(items) { card(it) }

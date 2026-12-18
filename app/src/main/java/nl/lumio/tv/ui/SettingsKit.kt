@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.ArrowDropUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -169,12 +170,51 @@ private fun RenderItem(item: SItem) {
             var open by remember { mutableStateOf(false) }
             val current = item.get()
             val shown = item.options.firstOrNull { it.first == current }?.second ?: current
-            Shell(item.icon, item.label, null, false, { open = true }) {
-                Text(shown, fontSize = 19.sp, color = LocalContentColor.current.copy(alpha = 0.75f), modifier = Modifier.padding(end = 6.dp))
-                Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(30.dp))
-            }
-            if (open) {
-                PickerDialog(item.label, item.options, current, { item.set(it); open = false }) { open = false }
+            val fr = remember { FocusRequester() }
+            androidx.activity.compose.BackHandler(enabled = open) { open = false }
+            LaunchedEffect(open) { if (open) runCatching { fr.requestFocus() } }
+            Column {
+                Shell(item.icon, item.label, null, false, { open = !open }) {
+                    Text(shown, fontSize = 18.sp, color = LocalContentColor.current.copy(alpha = 0.75f), modifier = Modifier.padding(end = 6.dp))
+                    Icon(
+                        if (open) Icons.Outlined.ArrowDropUp else Icons.Outlined.ArrowDropDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = open,
+                    enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+                ) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 8.dp)
+                            .background(Color(0x1FFFFFFF), RoundedCornerShape(18.dp))
+                            .padding(6.dp),
+                    ) {
+                        item.options.forEach { (key, label) ->
+                            FocusSurface(
+                                onClick = { item.set(key); open = false },
+                                modifier = Modifier.fillMaxWidth().height(44.dp).then(if (key == current) Modifier.focusRequester(fr) else Modifier),
+                                shape = RoundedCornerShape(14.dp),
+                                container = Color.Transparent,
+                                focusedContainer = Color.White,
+                                focusedContent = Color.Black,
+                                focusedScale = 1f,
+                                showBorder = false,
+                            ) {
+                                Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.width(30.dp)) {
+                                        if (key == current) Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    }
+                                    Text(label, fontSize = 18.sp)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         is SStep -> {

@@ -28,6 +28,7 @@ data class Meta(
     val imdb: Double? = null,
     val rt: Int? = null,
     val cast: List<CastMember> = emptyList(),
+    val studios: List<Pair<String, String?>> = emptyList(),
 )
 
 data class CastMember(val name: String, val role: String, val photo: String?)
@@ -44,6 +45,7 @@ fun Meta.toJson(): JSONObject = JSONObject()
     .put("runtime", runtime ?: JSONObject.NULL).put("seasons", seasons ?: JSONObject.NULL)
     .put("imdbId", imdbId ?: JSONObject.NULL).put("imdb", imdb ?: JSONObject.NULL).put("rt", rt ?: JSONObject.NULL)
     .put("cast", JSONArray().also { arr -> cast.forEach { arr.put(JSONArray().put(it.name).put(it.role).put(it.photo ?: "")) } })
+    .put("studios", JSONArray().also { arr -> studios.forEach { arr.put(JSONArray().put(it.first).put(it.second ?: "")) } })
     .put("info", JSONArray().also { arr -> info.forEach { arr.put(JSONArray().put(it.first).put(it.second)) } })
 
 fun metaFromJson(o: JSONObject): Meta {
@@ -64,6 +66,7 @@ fun metaFromJson(o: JSONObject): Meta {
         imdb = if (o.isNull("imdb")) null else o.optDouble("imdb"),
         rt = if (o.isNull("rt")) null else o.optInt("rt"),
         cast = o.optJSONArray("cast")?.let { a -> List(a.length()) { i -> a.getJSONArray(i).let { CastMember(it.optString(0), it.optString(1), it.optString(2).ifBlank { null }) } } }.orEmpty(),
+        studios = o.optJSONArray("studios")?.let { a -> List(a.length()) { i -> a.getJSONArray(i).let { it.optString(0) to it.optString(1).ifBlank { null } } } }.orEmpty(),
         info = o.optJSONArray("info")?.let { a -> List(a.length()) { i -> a.getJSONArray(i).let { it.optString(0) to it.optString(1) } } }.orEmpty(),
     )
 }
@@ -134,6 +137,9 @@ object Tmdb {
             info = buildInfo(d, movie, runtime),
             imdbId = d.s("imdb_id") ?: d.optJSONObject("external_ids")?.s("imdb_id"),
             cast = castList(d),
+            studios = d.optJSONArray("production_companies")?.let { a ->
+                List(a.length()) { i -> a.getJSONObject(i).let { it.optString("name") to it.s("logo_path")?.let { p -> IMG + "w185" + p } } }
+            }.orEmpty().filter { it.second != null }.take(4),
         )
     }
 
@@ -282,7 +288,7 @@ object Tmdb {
     /** YouTube-sleutel van de trailer, of null. */
     suspend fun trailerKey(movie: Boolean, id: Int): String? = withContext(Dispatchers.IO) {
         try {
-            val arr = get((if (movie) "movie" else "tv") + "/$id/videos", "&include_video_language=nl,en").optJSONArray("results") ?: return@withContext null
+            val arr = get((if (movie) "movie" else "tv") + "/$id/videos", "&include_video_language=nl,en,null").optJSONArray("results") ?: return@withContext null
             var best: String? = null
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)

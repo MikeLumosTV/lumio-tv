@@ -184,7 +184,11 @@ object Repo {
         return list.filter { seen.add(TitleCleaner.norm(TitleCleaner.clean(it.name).title)) }
     }
 
-    fun catLabel(id: String, raw: String): String = sget("catname_$id", "").ifBlank { TitleCleaner.category(raw) }
+    fun catLabel(id: String, raw: String): String =
+        sget("catname_$id", "").ifBlank { if (sbool("clean_titles", true)) TitleCleaner.category(raw) else raw }
+
+    /** Mapnaam voor films/series zoals getoond (opgeschoond als "Titels opschonen" aanstaat). */
+    fun catName(raw: String?): String? = raw?.let { if (sbool("clean_titles", true)) TitleCleaner.category(it) else it }
 
     var trendingMovies by mutableStateOf<List<Movie>>(emptyList())
         private set
@@ -357,6 +361,16 @@ object Repo {
     }
 
     /** Interval voor automatisch vernieuwen in ms; null = alleen bij het opstarten. */
+    /** Favorieten: sleutels als "m:<id>" (film) en "s:<id>" (serie). */
+    val favorites by lazy {
+        androidx.compose.runtime.mutableStateListOf<String>().also { l -> l.addAll(sget("favs", "").split("\n").filter { it.isNotBlank() }) }
+    }
+
+    fun toggleFav(key: String) {
+        if (!favorites.remove(key)) favorites.add(key)
+        sput("favs", favorites.joinToString("\n"))
+    }
+
     fun autoInterval(key: String): Long? = when (sget(key, "start")) {
         "1h" -> 3_600_000L
         "3h" -> 3 * 3_600_000L

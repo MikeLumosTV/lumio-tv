@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -267,7 +269,7 @@ fun MovieDetailScreen(movie: Movie) {
             else -> picker = true
         }
     }
-    val source = Repo.catalog.movieCategories.firstOrNull { it.id == movie.categoryId }?.name
+    val source = Repo.catName(Repo.catalog.movieCategories.firstOrNull { it.id == movie.categoryId }?.name)
     val info = listOfNotNull(source?.let { "Bron" to it }) + meta?.info.orEmpty()
 
     var tab by remember { mutableStateOf("cast") }
@@ -323,6 +325,7 @@ fun MovieDetailScreen(movie: Movie) {
                                     playMovie(resume?.positionMs ?: 0L)
                                 }
                             }
+                            FavButton("m:${movie.id}")
                             if (trailer != null) {
                                 FocusSurface(
                                     onClick = {
@@ -384,21 +387,7 @@ fun MovieDetailScreen(movie: Movie) {
                             else -> EmptyState("Geen extra informatie beschikbaar.")
                         }
                     }
-                    if (studios.isNotEmpty()) {
-                        Text("Productie", fontSize = 26.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 64.dp, top = 12.dp))
-                        Row(Modifier.padding(start = 64.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            studios.forEach { st ->
-                                FocusSurface(
-                                    onClick = {},
-                                    shape = RoundedCornerShape(10.dp),
-                                    container = Color(0x33FFFFFF),
-                                    focusedContainer = Color(0x66FFFFFF),
-                                    focusedScale = 1.04f,
-                                    showBorder = false,
-                                ) { Text(st, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) }
-                            }
-                        }
-                    }
+                    ProductionBlock(meta?.studios.orEmpty(), studios)
                 }
             }
         }
@@ -503,7 +492,7 @@ fun ShowDetailScreen(show: Show) {
     var error by remember { mutableStateOf<String?>(null) }
     var extra by remember { mutableStateOf<String?>(null) }
     val cast = meta?.cast.orEmpty()
-    val info = listOfNotNull(Repo.catalog.showCategories.firstOrNull { it.id == show.categoryId }?.name?.let { "Bron" to it }) + meta?.info.orEmpty()
+    val info = listOfNotNull(Repo.catName(Repo.catalog.showCategories.firstOrNull { it.id == show.categoryId }?.name)?.let { "Bron" to it }) + meta?.info.orEmpty()
     val similar by androidx.compose.runtime.produceState<List<Show>>(emptyList(), meta?.tmdbId) {
         val id = meta?.tmdbId
         value = if (id == null) emptyList() else Tmdb.list(false, "tv/$id/recommendations", "", 1)
@@ -612,6 +601,7 @@ fun ShowDetailScreen(show: Show) {
                             } else if (show.id.startsWith("tmdb:")) {
                                 Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
                             }
+                            FavButton("s:${show.id}")
                             if (trailer != null) {
                                 FocusSurface(
                                     onClick = {
@@ -702,21 +692,7 @@ fun ShowDetailScreen(show: Show) {
                             }
                         }
                     }
-                    if (studios.isNotEmpty()) {
-                        Text("Productie", fontSize = 26.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 64.dp, top = 12.dp))
-                        Row(Modifier.padding(start = 64.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            studios.forEach { st ->
-                                FocusSurface(
-                                    onClick = {},
-                                    shape = RoundedCornerShape(10.dp),
-                                    container = Color(0x33FFFFFF),
-                                    focusedContainer = Color(0x66FFFFFF),
-                                    focusedScale = 1.04f,
-                                    showBorder = false,
-                                ) { Text(st, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) }
-                            }
-                        }
-                    }
+                    ProductionBlock(meta?.studios.orEmpty(), studios)
                 }
             }
         }
@@ -758,6 +734,66 @@ private fun EpisodeCard(ep: Episode, em: EpMeta?, progress: Float?, onClick: () 
         }
         if (overview.isNotEmpty()) {
             Text(overview, fontSize = 15.sp, color = MutedText, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+@Composable
+private fun FavButton(key: String) {
+    val fav = key in Repo.favorites
+    FocusSurface(
+        onClick = { Repo.toggleFav(key) },
+        modifier = Modifier.size(56.dp),
+        shape = androidx.compose.foundation.shape.CircleShape,
+        container = Color(0x66000000),
+        focusedContainer = Color.White,
+        focusedContent = Color.Black,
+        focusedScale = 1.1f,
+        showBorder = false,
+    ) {
+        Icon(
+            if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+            contentDescription = "Favoriet",
+            modifier = Modifier.align(Alignment.Center).size(26.dp),
+        )
+    }
+}
+
+/** Productiebedrijven als logo's op lichte tegels; zonder logo's terugval op tekst. */
+@Composable
+private fun ProductionBlock(logos: List<Pair<String, String?>>, names: List<String>) {
+    if (logos.isEmpty() && names.isEmpty()) return
+    Text("Productie", fontSize = 26.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 64.dp, top = 12.dp))
+    Row(Modifier.padding(start = 64.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (logos.isNotEmpty()) {
+            logos.forEach { (name, logo) ->
+                FocusSurface(
+                    onClick = {},
+                    shape = RoundedCornerShape(14.dp),
+                    container = Color(0xDDFFFFFF),
+                    focusedContainer = Color.White,
+                    focusedScale = 1.06f,
+                    showBorder = false,
+                ) {
+                    AsyncImage(
+                        model = logo,
+                        contentDescription = name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).size(width = 130.dp, height = 52.dp),
+                    )
+                }
+            }
+        } else {
+            names.forEach { st ->
+                FocusSurface(
+                    onClick = {},
+                    shape = RoundedCornerShape(10.dp),
+                    container = Color(0x33FFFFFF),
+                    focusedContainer = Color(0x66FFFFFF),
+                    focusedScale = 1.04f,
+                    showBorder = false,
+                ) { Text(st, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) }
+            }
         }
     }
 }

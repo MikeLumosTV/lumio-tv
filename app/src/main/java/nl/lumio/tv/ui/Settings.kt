@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,11 +118,10 @@ fun SettingsScreen() {
                 "epg_sources" -> EpgSourcesPage(back)
                 "themes" -> ThemesPage(back)
                 "content" -> ContentPage(back)
-                "downloads" -> SettingsPage("Downloads", back, listOf(SSection(null, listOf(sToggle("Alleen via wifi downloaden", "dl_wifi", true)))), note = "Downloaden voor offline kijken komt in een latere versie.")
                 "storage" -> StoragePage(back)
                 "player" -> PlayerSettingsPage(back)
                 "subtitles" -> SubtitlesPage(back)
-                "watch" -> WatchStatusPage(back)
+                "sync" -> SyncPage(back)
                 "notifications" -> NotificationsPage(back)
                 "about" -> AboutPage(back)
                 "appearance" -> AppearancePage(back)
@@ -145,13 +145,12 @@ private fun SettingsRail(current: String) {
         "MEDIA" to listOf(
             RailItem("connections", Icons.Outlined.Link, "Verbindingen"),
             RailItem("content", Icons.Outlined.Sync, "Inhoud"),
-            RailItem("downloads", Icons.Outlined.Download, "Downloads"),
             RailItem("storage", Icons.Outlined.Storage, "Opslag"),
         ),
         "AFSPEELOPTIES" to listOf(
             RailItem("player", Icons.Outlined.Tv, "Speler"),
             RailItem("subtitles", Icons.Outlined.Subtitles, "Ondertitels"),
-            RailItem("watch", Icons.Outlined.CheckCircle, "Kijkstatus"),
+            RailItem("sync", Icons.Outlined.Sync, "Synchronisatie"),
         ),
         "PERSONALISATIE" to listOf(
             RailItem(null, Icons.Outlined.Group, "Profielen", Repo.activeProfile?.name),
@@ -263,9 +262,9 @@ private fun ContentPage(back: () -> Unit) {
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf<String?>(null) }
     val refresh = RefreshOptions
-    val sortTv = listOf("manual" to "Handmatig", "az" to "A-Z", "playlist" to "Volgorde playlist")
+    val sortTv = listOf("default" to "Standaard", "az" to "A-Z", "playlist" to "Volgorde playlist")
     val sortFav = listOf("default" to "Standaard volgorde", "az" to "A-Z", "recent" to "Recent gebruikt")
-    val sortVod = listOf("custom" to "Aangepast", "az" to "A-Z", "added" to "Recent toegevoegd", "rating" to "Beoordeling")
+    val sortVod = listOf("default" to "Standaard", "az" to "A-Z", "added" to "Recent toegevoegd", "rating" to "Beoordeling")
     SettingsPage(
         "Inhoud", back,
         listOf(
@@ -277,7 +276,7 @@ private fun ContentPage(back: () -> Unit) {
             )),
             SSection("BEWERKEN", listOf(
                 SNav(Icons.Outlined.Tune, "Inhoud bewerken", sub = "Mappen aan of uit zetten en sorteren") { Nav.open(Overlay.ManageContent) },
-                sToggle("Titels opschonen", "clean_titles", true, sub = "Haalt 4K, 8K, landcodes en losse streepjes uit namen van films en series."),
+                sToggle("Titels opschonen", "clean_titles", true, sub = "Haalt 4K, 8K, landcodes, symbolen en losse streepjes uit namen van films, series, zenders en categorieën."),
                 SNav(Icons.Outlined.ViewList, "Overzicht bewerken") { Nav.open(Overlay.ManageRows("home")) },
                 SNav(Icons.Outlined.Tv, "24/7-zenders", value = "Binnenkort") {},
             )),
@@ -287,17 +286,17 @@ private fun ContentPage(back: () -> Unit) {
                 sToggle("Voortgangsmelding", "auto_notify", false),
             )),
             SSection("LIVE TV SORTERING", listOf(
-                sPick("Zenders", "sort_tv", "manual", sortTv),
+                sPick("Zenders", "sort_tv", "default", sortTv),
                 sPick("Favorieten", "sort_tv_fav", "default", sortFav),
-                sPick("Categorieën", "sort_tv_cat", "manual", sortTv),
+                sPick("Categorieën", "sort_tv_cat", "default", sortTv),
             )),
             SSection("TITELS DIE JE MIST", listOf(
                 sToggle("Titels tonen die niet in je playlist staan", "show_missing", false),
             ), footer = "Aan: populaire titels die je playlist niet heeft verschijnen toch in de categorieën, maar zijn niet af te spelen. Uit: je ziet alleen wat je kunt kijken."),
             SSection("FILMS/SERIES SORTERING", listOf(
-                sPick("Titels", "sort_vod", "custom", sortVod),
+                sPick("Titels", "sort_vod", "default", sortVod),
                 sPick("Favorieten", "sort_vod_fav", "default", sortFav),
-                sPick("Categorieën", "sort_vod_cat", "manual", sortTv),
+                sPick("Categorieën", "sort_vod_cat", "default", sortTv),
                 sToggle("Anime verbergen", "hide_anime", false),
                 sToggle("Adult verbergen", "hide_adult", false),
             )),
@@ -412,20 +411,107 @@ private fun SubtitlesPage(back: () -> Unit) {
 }
 
 @Composable
-private fun WatchStatusPage(back: () -> Unit) {
+private fun SyncPage(back: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var pair by remember { mutableStateOf<nl.lumio.tv.data.PairInfo?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
+    var mdbInput by remember { mutableStateOf(false) }
+    var mdbKey by remember { mutableStateOf("") }
+    val Sync = nl.lumio.tv.data.Sync
+    val v = Sync.version
+
+    LaunchedEffect(pair?.deviceCode) {
+        val p = pair ?: return@LaunchedEffect
+        while (System.currentTimeMillis() < p.expiresAt) {
+            kotlinx.coroutines.delay(p.interval.coerceAtLeast(3) * 1000L)
+            val r = Sync.poll(p)
+            if (r == "ok") {
+                pair = null
+                note = "${Sync.label(p.service)} is gekoppeld."
+                return@LaunchedEffect
+            }
+            if (r != "pending") {
+                pair = null
+                note = r
+                return@LaunchedEffect
+            }
+        }
+        pair = null
+        note = "De code is verlopen. Probeer het opnieuw."
+    }
+
+    fun row(service: String, sub: String) = SNav(
+        Icons.Outlined.Link, Sync.label(service),
+        sub = if (Sync.connected(service)) "Gekoppeld · druk om te ontkoppelen" else sub,
+        value = if (Sync.connected(service)) "Aan" else null,
+        chevron = false,
+    ) {
+        note = null
+        when {
+            Sync.connected(service) -> { Sync.disconnect(service); note = "${Sync.label(service)} is ontkoppeld." }
+            service == nl.lumio.tv.data.Sync.MDBLIST -> mdbInput = !mdbInput
+            !Sync.configured(service) -> note = "${Sync.label(service)} is nog niet ingesteld in deze build (API-sleutel ontbreekt)."
+            else -> scope.launch {
+                val p = Sync.begin(service)
+                if (p == null) note = "Koppelen mislukt. Controleer je internetverbinding." else pair = p
+            }
+        }
+    }
+
     SettingsPage(
-        "Kijkstatus", back,
+        "Synchronisatie", back,
         listOf(
-            SSection("BEKEKEN-STATUS", listOf(
-                sPick("Markeren als bekeken bij", "w_mark", "90", listOf("80" to "80%", "90" to "90%", "95" to "95%", "end" to "Einde")),
-                sToggle("Voortgang bewaren", "w_save", true),
+            SSection("KOPPELEN MET EEN CODE", listOf(
+                row(nl.lumio.tv.data.Sync.TRAKT, "Kijkgeschiedenis en lijsten bijhouden"),
+                row(nl.lumio.tv.data.Sync.SIMKL, "Kijkgeschiedenis en lijsten bijhouden"),
             )),
-            SSection("OPSCHONEN", listOf(
-                SNav(Icons.Outlined.Delete, "Kijkgeschiedenis wissen", chevron = false) { Repo.clearCaches(); note = "Gewist." },
+            SSection("KOPPELEN MET EEN SLEUTEL", listOf(
+                row(nl.lumio.tv.data.Sync.MDBLIST, "Lijsten uit MDBList gebruiken"),
             )),
         ),
         note = note,
+        header = {
+            pair?.let { p ->
+                Column(Modifier.fillMaxWidth().background(Color(0x1FFFFFFF), RoundedCornerShape(24.dp)).padding(24.dp)) {
+                    Text("${Sync.label(p.service)} koppelen", fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                    Text("Ga op je telefoon of computer naar", fontSize = 18.sp, color = MutedText, modifier = Modifier.padding(top = 10.dp))
+                    Text(p.url, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("en voer deze code in:", fontSize = 18.sp, color = MutedText, modifier = Modifier.padding(top = 10.dp))
+                    Text(p.code, fontSize = 48.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
+                    Text("Deze pagina wacht tot je klaar bent.", fontSize = 16.sp, color = MutedText, modifier = Modifier.padding(top = 8.dp))
+                    FocusSurface(
+                        onClick = { pair = null; note = "Koppelen geannuleerd." },
+                        modifier = Modifier.padding(top = 14.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        container = Color(0x26FFFFFF),
+                        focusedContainer = Color.White,
+                        focusedContent = Color.Black,
+                        showBorder = false,
+                    ) { Text("Annuleren", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) }
+                }
+            }
+            if (mdbInput) {
+                Column(Modifier.fillMaxWidth().background(Color(0x1FFFFFFF), RoundedCornerShape(24.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("MDBList koppelen", fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                    Text("Je vindt je API-sleutel op mdblist.com onder Preferences.", fontSize = 17.sp, color = MutedText)
+                    Field("API-sleutel", mdbKey) { mdbKey = it }
+                    FocusSurface(
+                        onClick = {
+                            if (mdbKey.isNotBlank()) scope.launch {
+                                val err = Sync.connectMdbList(mdbKey)
+                                note = err ?: "MDBList is gekoppeld."
+                                if (err == null) { mdbInput = false; mdbKey = "" }
+                            }
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        container = Color(0x26FFFFFF),
+                        focusedContainer = Color.White,
+                        focusedContent = Color.Black,
+                        showBorder = false,
+                    ) { Text("Koppelen", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) }
+                }
+            }
+        },
     )
 }
 
@@ -450,8 +536,6 @@ private fun AppearancePage(back: () -> Unit) {
         listOf(
             SSection("ALGEMEEN", listOf(
                 sPick("App-taal", "lang", "nl", listOf("nl" to "Nederlands")),
-                sPick("Metadata-taal", "meta_lang", "nl", listOf("nl" to "Nederlands")),
-                sPick("Metadatabron", "meta_src", "tmdb", listOf("tmdb" to "TMDB", "tmdb_id" to "Alleen met TMDB-ID", "provider" to "Provider")),
                 sPick("Opstartpagina", "startpage", "start", listOf("start" to "Start", "live" to "Live TV", "films" to "Films", "series" to "Series")),
                 sPick("Tijdnotatie", "timefmt", "24", listOf("24" to "24-uurs (13:00)", "12" to "12-uurs (1:00 PM)")),
             )),
@@ -728,7 +812,8 @@ private fun AboutPage(back: () -> Unit) {
         listOf(
             SSection(null, listOf(
                 SNav(Icons.Outlined.Info, "Lumio TV", value = "Versie ${nl.lumio.tv.BuildConfig.VERSION_NAME}", chevron = false) {},
-                SNav(Icons.Outlined.Link, "Metadata", value = "TMDB", chevron = false) {},
+                SNav(Icons.Outlined.Info, "Versienummer", value = "${nl.lumio.tv.BuildConfig.VERSION_NAME} (build ${nl.lumio.tv.BuildConfig.VERSION_CODE})", chevron = false) {},
+                SNav(Icons.Outlined.Tv, "Android-versie", value = android.os.Build.VERSION.RELEASE, chevron = false) {},
             )),
             SSection("UPDATES", buildList {
                 add(sToggle("Automatisch op updates controleren", "auto_update", true))

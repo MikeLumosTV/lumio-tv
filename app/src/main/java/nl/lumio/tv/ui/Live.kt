@@ -357,7 +357,7 @@ private fun ChannelRow(ch: Channel, selected: Boolean, now: Long, modifier: Modi
             .height(72.dp)
             .onFocusChanged { if (it.hasFocus) onFocus() }
             .onPreviewKeyEvent { leftOpensSidebar(it) },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(36.dp),
         container = if (selected) Color(0x4DFFFFFF) else Color(0x26FFFFFF),
         focusedContainer = Color(0x66FFFFFF),
         focusedScale = 1.02f,
@@ -416,7 +416,7 @@ private fun RightPanel(ch: Channel, preview: Boolean, compact: Boolean, now: Lon
 
 @Composable
 private fun PreviewBox(ch: Channel, playing: Boolean, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xFF0C0F0D))) {
+    Box(modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF0C0F0D))) {
         if (playing) {
             LivePreview(ch, Modifier.fillMaxSize())
         } else {
@@ -515,8 +515,6 @@ private fun GuideMode(
         // Bovenaan: live preview links, zender, programma en beschrijving rechts.
         Row(Modifier.fillMaxWidth().height(184.dp).padding(horizontal = 34.dp), verticalAlignment = Alignment.Top) {
             if (shown != null) {
-                PreviewBox(shown, selected != null, Modifier.width(300.dp).aspectRatio(16f / 9f))
-                Spacer(Modifier.width(24.dp))
                 Column(Modifier.weight(1f)) {
                     Text(shown.label.uppercase(), fontSize = 18.sp, color = Color(0xFFC9CED1), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(current?.title ?: if (epg == null) "" else "Live", fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -534,6 +532,8 @@ private fun GuideMode(
                         }
                     }
                 }
+                Spacer(Modifier.width(24.dp))
+                PreviewBox(shown, selected != null, Modifier.width(300.dp).aspectRatio(16f / 9f))
             }
         }
         if (folder.channels.isEmpty()) {
@@ -599,7 +599,7 @@ private fun GuideRow(
             modifier = logoModifier
                 .size(LOGO_W, 54.dp)
                 .onPreviewKeyEvent { leftOpensSidebar(it) },
-            shape = RoundedCornerShape(2.dp),
+            shape = RoundedCornerShape(14.dp),
             container = CELL,
             focusedContainer = Color.White,
             focusedContent = Color.Black,
@@ -650,7 +650,7 @@ private fun ProgramBlock(x: Dp, width: Dp, title: String, time: String, progress
         modifier = Modifier
             .offset(x = x)
             .size(width, 54.dp),
-        shape = RoundedCornerShape(2.dp),
+        shape = RoundedCornerShape(14.dp),
         container = CELL,
         focusedContainer = Color.White,
         focusedContent = Color.Black,

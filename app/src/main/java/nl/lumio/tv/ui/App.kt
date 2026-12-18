@@ -48,6 +48,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private var startupDone = false
+
 @Composable
 fun LumioApp() {
     val top = Nav.stack.lastOrNull()
@@ -59,11 +61,15 @@ fun LumioApp() {
             "series" -> NavTab.Series
             else -> NavTab.Start
         }
-        if (Repo.source != null) {
-            Repo.load()
-            if (Repo.error == null) Repo.refreshEpg()
+        // Alleen bij de eerste start van de app laden; een herstart van het scherm (bijv. na een externe speler) niet opnieuw.
+        if (!startupDone) {
+            startupDone = true
+            if (Repo.source != null) {
+                Repo.load()
+                if (Repo.error == null) Repo.refreshEpg()
+            }
+            if (Repo.sbool("auto_update", true)) nl.lumio.tv.data.Updater.check()
         }
-        if (Repo.sbool("auto_update", true)) nl.lumio.tv.data.Updater.check()
         // Automatisch vernieuwen volgens de instelling per playlist (nooit handmatig).
         while (true) {
             kotlinx.coroutines.delay(60_000)
@@ -102,9 +108,9 @@ fun LumioApp() {
             targetState = top,
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) +
-                    androidx.compose.animation.scaleIn(initialScale = 0.98f, animationSpec = androidx.compose.animation.core.tween(160))) togetherWith
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90))
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(380, delayMillis = 120)) +
+                    androidx.compose.animation.scaleIn(initialScale = 0.985f, animationSpec = androidx.compose.animation.core.tween(380, delayMillis = 120))) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))
             },
             label = "schermen",
         ) { t ->
