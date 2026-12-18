@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -127,13 +128,14 @@ fun LiveScreen() {
     val byId = remember(c) { c.channels.associateBy { it.id } }
     val recentIds = Repo.recentChannelIds.toList()
     val catOrder = catPrefs("live", rememberRowDefs("live"))
-    val folders = remember(c, recentIds, catOrder) {
+    val names = Repo.settings.filterKeys { it.startsWith("catname_") }.toMap()
+    val folders = remember(c, recentIds, catOrder, names) {
         buildList {
             add(FolderDef("recent", "Recent bekeken", recentIds.mapNotNull { byId[it] }))
             val cats = c.liveCategories.associateBy { "cat:${it.id}" }
             catOrder.filter { it.visible }.forEach { p ->
                 val cat = cats[p.id] ?: return@forEach
-                byCat[cat.id]?.let { add(FolderDef(p.id, cat.name, it)) }
+                byCat[cat.id]?.let { add(FolderDef(p.id, Repo.catLabel(p.id, cat.name), it)) }
             }
         }
     }
@@ -158,13 +160,26 @@ fun LiveScreen() {
     val selectedCh = Repo.liveSelected?.let { byId[it] }
     val shown = selectedCh ?: folder.channels.firstOrNull { it.id == focusedId } ?: folder.channels.firstOrNull()
 
+    var menuFor by remember { mutableStateOf<FolderDef?>(null) }
+    // TV-gids: begin direct met de laatst bekeken zender, in de map "Recent bekeken".
+    LaunchedEffect(Unit) {
+        if (Repo.liveView == "guide" && Repo.liveSelected == null) {
+            Repo.recentChannelIds.firstOrNull()?.let { id ->
+                if (byId[id] != null) {
+                    Repo.liveFolder = "recent"
+                    Repo.liveSelected = id
+                }
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = sidebar,
             enter = expandHorizontally() + fadeIn(),
             exit = shrinkHorizontally() + fadeOut(),
         ) {
-            Sidebar(folders, folder.key, sideFocus) { key ->
+            Sidebar(folders, folder.key, sideFocus, onLong = { if (it.key != "recent") menuFor = it }) { key ->
                 Repo.liveFolder = key
                 Repo.liveSelected = null
                 Repo.liveSidebar = false
@@ -178,12 +193,65 @@ fun LiveScreen() {
             }
         }
     }
+    menuFor?.let { f -> FolderMenu(f) { menuFor = null } }
+    }
+}
+
+/** Lang indrukken op een map: naam aanpassen of de map verbergen. */
+@Composable
+private fun FolderMenu(f: FolderDef, onClose: () -> Unit) {
+    BackHandler { onClose() }
+    var name by remember { mutableStateOf(f.title) }
+    val fr = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize().background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.width(560.dp).background(Color(0xF2262A2D), RoundedCornerShape(28.dp)).padding(28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(f.title, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Field("Naam van de map", name) { name = it }
+            FocusSurface(
+                onClick = {
+                    Repo.sput("catname_${f.key}", name.trim())
+                    onClose()
+                },
+                modifier = Modifier.fillMaxWidth().focusRequester(fr),
+                shape = RoundedCornerShape(20.dp),
+                container = Color(0x22FFFFFF), focusedContainer = Color.White, focusedContent = Color.Black,
+                focusedScale = 1.02f, showBorder = false,
+            ) { Text("Naam bewaren", fontSize = 20.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
+            FocusSurface(
+                onClick = {
+                    Repo.sput("catname_${f.key}", "")
+                    onClose()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                container = Color(0x22FFFFFF), focusedContainer = Color.White, focusedContent = Color.Black,
+                focusedScale = 1.02f, showBorder = false,
+            ) { Text("Originele naam herstellen", fontSize = 20.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
+            FocusSurface(
+                onClick = {
+                    val prefs = Repo.rowPrefs("live", rowDefs("live"))
+                    Repo.saveRowPrefs("live", prefs.map { if (it.id == f.key) it.copy(visible = false) else it })
+                    if (Repo.liveFolder == f.key) Repo.liveFolder = null
+                    onClose()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                container = Color(0x22FFFFFF), focusedContainer = Color(0xFFFF8A80), focusedContent = Color.Black,
+                focusedScale = 1.02f, showBorder = false,
+            ) { Text("Map verbergen", fontSize = 20.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) }
+            Text("Verborgen mappen zet je weer aan via Instellingen › Inhoud › Inhoud bewerken.", fontSize = 15.sp, color = MutedText)
+        }
+    }
+    LaunchedEffect(Unit) { delay(100); runCatching { fr.requestFocus() } }
 }
 
 // ---- Mappen links -----------------------------------------------------------------------------
 
 @Composable
-private fun Sidebar(folders: List<FolderDef>, currentKey: String, focus: FocusRequester, onPick: (String) -> Unit) {
+private fun Sidebar(folders: List<FolderDef>, currentKey: String, focus: FocusRequester, onLong: (FolderDef) -> Unit, onPick: (String) -> Unit) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = folders.indexOfFirst { it.key == currentKey }.coerceAtLeast(0))
     LazyColumn(
         state = state,
@@ -195,6 +263,7 @@ private fun Sidebar(folders: List<FolderDef>, currentKey: String, focus: FocusRe
             val current = f.key == currentKey
             FocusSurface(
                 onClick = { onPick(f.key) },
+                onLongClick = { onLong(f) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -423,13 +492,13 @@ private fun UpNextCard(upcoming: List<EpgItem>, now: Long, modifier: Modifier) {
 
 // ---- Weergave 2: TV-gids -------------------------------------------------------------------------
 
-private val DP_PER_MIN: Dp = 8.dp
-private val LOGO_W = 120.dp
+private val DP_PER_MIN: Dp = 5.3.dp
+private val LOGO_W = 238.dp
 private const val SPAN_MIN = 360
-private val ROW_COLORS = listOf(
-    Color(0xFF572A2C), Color(0xFF2B4558), Color(0xFF2F5A35), Color(0xFF55402A),
-    Color(0xFF522828), Color(0xFF2C4060), Color(0xFF55502A), Color(0xFF4F2A58),
-)
+private val CELL = Color(0x33FFFFFF)
+private val CELL_NOW = Color(0x40FFFFFF)
+
+private val DateFmt = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale("nl", "NL"))
 
 @Composable
 private fun GuideMode(
@@ -440,7 +509,7 @@ private fun GuideMode(
     onFocus: (String) -> Unit,
 ) {
     val now = rememberNowSec()
-    val startSec = remember { System.currentTimeMillis() / 1000 / 1800 * 1800 - 1800 }
+    val startSec = remember { System.currentTimeMillis() / 1000 / 1800 * 1800 - 3600 }
     val hScroll = rememberScrollState()
     val totalWidth = DP_PER_MIN * SPAN_MIN
     val epg = rememberEpg(shown)
@@ -449,48 +518,44 @@ private fun GuideMode(
     val state = rememberLazyListState(initialFirstVisibleItemIndex = focusIdx)
 
     Column(Modifier.fillMaxSize().padding(top = 96.dp)) {
-        Row(Modifier.fillMaxWidth().height(164.dp).padding(horizontal = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(folder.title.uppercase(), fontSize = 14.sp, letterSpacing = 2.sp, color = MutedText, fontWeight = FontWeight.Medium)
-                if (shown != null) {
-                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(84.dp, 52.dp), contentAlignment = Alignment.Center) {
-                            if (shown.logo != null) AsyncImage(model = shown.logo, contentDescription = shown.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                        }
-                        Column(Modifier.padding(start = 14.dp)) {
-                            Text(shown.label, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(current?.title ?: if (epg == null) "" else "Live", fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (current != null) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(fmtTime(current.start) + " – " + fmtTime(current.end), fontSize = 15.sp, color = Color(0xFFD6DDD6))
-                                    Box(Modifier.padding(horizontal = 10.dp).width(110.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
-                                        val total = (current.end - current.start).coerceAtLeast(1)
-                                        Box(Modifier.fillMaxHeight().fillMaxWidth(((now - current.start).toFloat() / total).coerceIn(0f, 1f)).background(Color.White))
-                                    }
-                                    Text("${((current.end - now) / 60).coerceAtLeast(0)} min", fontSize = 15.sp, color = Color(0xFFD6DDD6))
-                                }
+        // Bovenaan: live preview links, zender, programma en beschrijving rechts.
+        Row(Modifier.fillMaxWidth().height(184.dp).padding(horizontal = 34.dp), verticalAlignment = Alignment.Top) {
+            if (shown != null) {
+                PreviewBox(shown, selected != null, Modifier.width(300.dp).aspectRatio(16f / 9f))
+                Spacer(Modifier.width(24.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(shown.label.uppercase(), fontSize = 18.sp, color = Color(0xFFC9CED1), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(current?.title ?: if (epg == null) "" else "Live", fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (current != null) {
+                        Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(fmtTime(current.start) + " – " + fmtTime(current.end), fontSize = 18.sp, color = Color(0xFFD6DDD6))
+                            Box(Modifier.padding(horizontal = 12.dp).width(110.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x55FFFFFF))) {
+                                val total = (current.end - current.start).coerceAtLeast(1)
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(((now - current.start).toFloat() / total).coerceIn(0f, 1f)).background(Color.White))
                             }
+                            Text("${((current.end - now) / 60).coerceAtLeast(0)} min", fontSize = 18.sp, color = Color(0xFFD6DDD6))
                         }
-                    }
-                    if (current != null && current.description.isNotBlank()) {
-                        Text(current.description, fontSize = 14.sp, color = Color(0xFFD6DDD6), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                        if (current.description.isNotBlank()) {
+                            Text(current.description, fontSize = 18.sp, color = Color(0xFFBFC6C9), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        }
                     }
                 }
-            }
-            if (shown != null) {
-                Spacer(Modifier.width(24.dp))
-                PreviewBox(shown, selected != null, Modifier.width(272.dp).aspectRatio(16f / 9f))
             }
         }
         if (folder.channels.isEmpty()) {
             EmptyState("Nog geen zenders bekeken.")
             return@Column
         }
-        Row(Modifier.fillMaxWidth().padding(start = 48.dp + LOGO_W + 8.dp).height(30.dp)) {
+        // Tijdlijn: datum en huidige tijd links, halve uren rechts.
+        Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.width(LOGO_W + 6.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(DateFmt.format(Date(now * 1000)).replaceFirstChar { it.uppercase() }, fontSize = 17.sp, color = Color(0xFFC9CED1))
+                Text(fmtTime(now), fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
+            }
             Box(Modifier.weight(1f).horizontalScroll(hScroll)) {
                 Box(Modifier.width(totalWidth)) {
                     for (i in 0 until SPAN_MIN / 30) {
-                        Text(fmtTime(startSec + i * 1800L), fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.offset(x = DP_PER_MIN * (i * 30)))
+                        Text(fmtTime(startSec + i * 1800L), fontSize = 18.sp, color = Color(0xFFE3E7E9), modifier = Modifier.offset(x = DP_PER_MIN * (i * 30) + 10.dp))
                     }
                 }
             }
@@ -498,8 +563,8 @@ private fun GuideMode(
         LazyColumn(
             state = state,
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 48.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             itemsIndexed(folder.channels, key = { _, ch -> ch.id }) { i, ch ->
                 GuideRow(
@@ -509,7 +574,6 @@ private fun GuideMode(
                     nowSec = now,
                     totalWidth = totalWidth,
                     hScroll = hScroll,
-                    color = ROW_COLORS[(ch.id.hashCode() and 0x7fffffff) % ROW_COLORS.size],
                     logoModifier = if (i == focusIdx) Modifier.focusRequester(contentFocus) else Modifier,
                     onFocus = { onFocus(ch.id) },
                 )
@@ -526,7 +590,6 @@ private fun GuideRow(
     nowSec: Long,
     totalWidth: Dp,
     hScroll: androidx.compose.foundation.ScrollState,
-    color: Color,
     logoModifier: Modifier,
     onFocus: () -> Unit,
 ) {
@@ -534,45 +597,49 @@ private fun GuideRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(54.dp)
             .onFocusChanged { if (it.hasFocus) onFocus() },
     ) {
         FocusSurface(
             onClick = { openChannel(ch) },
             modifier = logoModifier
-                .size(LOGO_W, 56.dp)
+                .size(LOGO_W, 54.dp)
                 .onPreviewKeyEvent { leftOpensSidebar(it) },
-            shape = RoundedCornerShape(10.dp),
-            container = if (selected) Color(0xFF3A463B) else Color(0xFF1B221C),
-            focusedContainer = Color(0xFF2A332B),
+            shape = RoundedCornerShape(2.dp),
+            container = CELL,
+            focusedContainer = Color.White,
+            focusedContent = Color.Black,
+            focusedScale = 1f,
+            showBorder = false,
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (ch.logo != null) {
-                    Box(Modifier.size(84.dp, 40.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFFE8E3D8))) {
-                        AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
-                    }
-                } else {
-                    Text(ch.label, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(4.dp))
+            Row(Modifier.fillMaxSize().padding(start = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                    if (selected) androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.Filled.PlayArrow, contentDescription = "Speelt nu", modifier = Modifier.size(22.dp))
                 }
+                Box(Modifier.padding(start = 6.dp).size(46.dp, 34.dp), contentAlignment = Alignment.Center) {
+                    if (ch.logo != null) AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                }
+                Text(ch.label.uppercase(), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hScroll)) {
             Box(Modifier.width(totalWidth).fillMaxHeight()) {
                 val items = epg.orEmpty().filter { it.end > startSec }
                 if (items.isEmpty()) {
-                    ProgramBlock(0.dp, DP_PER_MIN * 120, if (epg == null) "…" else "Live kijken", ch.label, color) { openChannel(ch) }
+                    ProgramBlock(0.dp, DP_PER_MIN * 120, if (epg == null) "…" else "Live kijken", ch.label, 0f) { openChannel(ch) }
                 } else {
                     items.forEach { p ->
                         val x0 = (((p.start - startSec).coerceAtLeast(0)) / 60f) * DP_PER_MIN.value
                         val x1 = (((p.end - startSec).coerceAtMost(SPAN_MIN * 60L)) / 60f) * DP_PER_MIN.value
                         if (x1 - x0 > 20f) {
+                            val isNow = p.start <= nowSec && p.end > nowSec
                             ProgramBlock(
                                 x = x0.dp,
-                                width = (x1 - x0).dp - 6.dp,
+                                width = (x1 - x0).dp - 3.dp,
                                 title = p.title.ifBlank { "Programma" },
-                                time = fmtTime(p.start) + " – " + fmtTime(p.end),
-                                color = if (p.start <= nowSec && p.end > nowSec) color else color.copy(alpha = 0.7f),
+                                time = fmtTime(p.start) + " - " + fmtTime(p.end),
+                                progress = if (isNow) ((nowSec - p.start).toFloat() / (p.end - p.start).coerceAtLeast(1)).coerceIn(0f, 1f) else 0f,
                             ) { openChannel(ch) }
                         }
                     }
@@ -583,20 +650,24 @@ private fun GuideRow(
 }
 
 @Composable
-private fun ProgramBlock(x: Dp, width: Dp, title: String, time: String, color: Color, onClick: () -> Unit) {
+private fun ProgramBlock(x: Dp, width: Dp, title: String, time: String, progress: Float, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
         modifier = Modifier
             .offset(x = x)
-            .size(width, 56.dp),
-        shape = RoundedCornerShape(10.dp),
-        container = color,
-        focusedContainer = color.copy(alpha = 1f),
-        focusedScale = 1.02f,
+            .size(width, 54.dp),
+        shape = RoundedCornerShape(2.dp),
+        container = CELL,
+        focusedContainer = Color.White,
+        focusedContent = Color.Black,
+        focusedScale = 1f,
+        showBorder = false,
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
+        // Het deel dat al gespeeld is, is iets lichter (zoals in de gids van NowSeen).
+        if (progress > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(CELL_NOW))
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
             Text(title, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(time, fontSize = 14.sp, color = Color(0xB3FFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(time, fontSize = 14.sp, color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -294,6 +294,9 @@ private fun ContentPage(back: () -> Unit) {
                 sPick("Favorieten", "sort_tv_fav", "default", sortFav),
                 sPick("Categorieën", "sort_tv_cat", "manual", sortTv),
             )),
+            SSection("TITELS DIE JE MIST", listOf(
+                sToggle("Titels tonen die niet in je playlist staan", "show_missing", false),
+            ), footer = "Aan: populaire titels die je playlist niet heeft verschijnen toch in de categorieën, maar zijn niet af te spelen. Uit: je ziet alleen wat je kunt kijken."),
             SSection("FILMS/SERIES SORTERING", listOf(
                 sPick("Titels", "sort_vod", "custom", sortVod),
                 sPick("Favorieten", "sort_vod_fav", "default", sortFav),
@@ -481,11 +484,8 @@ private fun AppearancePage(back: () -> Unit) {
             SSection("GROEPEN", listOf(
                 SNav(Icons.Outlined.ViewList, "Eigen rijen met widgets", value = "Binnenkort") {},
             )),
-            SSection("FILMS EN SERIES", listOf(
-                sToggle("Alleen titels uit mijn playlist tonen", "v_only_playlist", true),
-            ), footer = "Geldt voor Trending, Watchlist, Aanbevolen en je lijsten."),
             SSection("POSTERWEERGAVE", listOf(
-                sToggle("Titel tonen", "po_title", false),
+                sToggle("Titel onder poster tonen", "po_title", true),
                 sToggle("Bekeken-vinkje tonen", "po_check", true),
                 sPick("Score", "po_score", "none", listOf("none" to "Geen", "tmdb" to "TMDB", "imdb" to "IMDb")),
             ), footer = "Geldt voor alle film- en serieposters. De scores op de detailpagina blijven altijd zichtbaar."),

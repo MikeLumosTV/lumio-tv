@@ -109,9 +109,11 @@ object Repo {
             sput("last_epg", System.currentTimeMillis().toString())
             syncFinish(true)
         } catch (e: CancellationException) {
+            sput("last_epg", System.currentTimeMillis().toString())
             syncFinish(false)
             throw e
         } catch (e: Exception) {
+            sput("last_epg", System.currentTimeMillis().toString())
             syncFinish(false)
         }
     }
@@ -140,6 +142,17 @@ object Repo {
     /** Wazige hero-slide als achtergrond van de hele app. */
     var ambientOn by mutableStateOf(true)
     private val scoreDone: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** Dezelfde film of serie komt maar één keer voor, ook als hij in meerdere kwaliteiten of playlists staat. */
+    var uniqueMovies by mutableStateOf<List<Movie>>(emptyList())
+    var uniqueShows by mutableStateOf<List<Show>>(emptyList())
+    val moviesUnique: List<Movie> get() = uniqueMovies.ifEmpty { catalog.movies }
+    val showsUnique: List<Show> get() = uniqueShows.ifEmpty { catalog.shows }
+    /** Eigen categorieën (Populair, Top, genres): TMDB-lijsten, gekoppeld aan wat in je playlist staat. "tmdb:"-items staan niet in je playlist. */
+    var movieCols by mutableStateOf<Map<String, List<Movie>>>(emptyMap())
+    var showCols by mutableStateOf<Map<String, List<Show>>>(emptyMap())
+
+    fun catLabel(id: String, raw: String): String = sget("catname_$id", "").ifBlank { TitleCleaner.category(raw) }
+
     var trendingMovies by mutableStateOf<List<Movie>>(emptyList())
         private set
     var trendingShows by mutableStateOf<List<Show>>(emptyList())
@@ -475,6 +488,10 @@ object Repo {
                 shows = merged.shows.sortedByDescending { it.added },
             )
             account = list.firstOrNull()?.let { accounts[it.id] }
+            withContext(Dispatchers.Default) {
+                uniqueMovies = catalog.movies.distinctBy { metaKey(true, it.name) }
+                uniqueShows = catalog.shows.distinctBy { metaKey(false, it.name) }
+            }
             if (failures.isNotEmpty()) error = failures.joinToString("; ")
         } catch (e: CancellationException) {
             throw e
@@ -484,10 +501,8 @@ object Repo {
             loading = false
             syncFinish(error == null)
         }
-        if (error == null) {
-            sput("last_content", System.currentTimeMillis().toString())
-            checkExpiry()
-        }
+        sput("last_content", System.currentTimeMillis().toString())
+        if (error == null) checkExpiry()
         loadTrending()
     }
 
@@ -539,6 +554,8 @@ object Repo {
         if (tmdbKey.isBlank()) {
             trendingMovies = emptyList()
             trendingShows = emptyList()
+            movieCols = emptyMap()
+            showCols = emptyMap()
             return
         }
         val c = catalog
@@ -553,6 +570,34 @@ object Repo {
             trendingShows = ts.mapNotNull { t ->
                 (showIndex[TitleCleaner.norm(t.title)] ?: showIndex[TitleCleaner.norm(t.original)])?.firstOrNull()
             }.distinct().take(10)
+        }
+        loadCollections(c)
+    }
+
+    private suspend fun loadCollections(c: Catalog) {
+        val mIdx = withContext(Dispatchers.Default) { c.movies.groupBy { TitleCleaner.norm(TitleCleaner.clean(it.name).title) } }
+        val sIdx = withContext(Dispatchers.Default) { c.shows.groupBy { TitleCleaner.norm(TitleCleaner.clean(it.name).title) } }
+        coroutineScope {
+            val md = Collections.movies.map { s -> s to async { Tmdb.list(true, s.path, s.query, if (s.id.startsWith("g")) 2 else 3) } }
+            val sd = Collections.shows.map { s -> s to async { Tmdb.list(false, s.path, s.query, if (s.id.startsWith("g")) 2 else 3) } }
+            val mm = LinkedHashMap<String, List<Movie>>()
+            for ((s, d) in md) {
+                val items = d.await().map { t ->
+                    (mIdx[TitleCleaner.norm(t.title)] ?: mIdx[TitleCleaner.norm(t.original)])?.firstOrNull()
+                        ?: Movie("tmdb:${t.id}", t.title, t.poster, t.rating, "", "", 0L, t.year)
+                }.distinctBy { it.id }
+                if (items.count { !it.id.startsWith("tmdb:") } >= 3) mm[s.id] = items
+            }
+            val ss = LinkedHashMap<String, List<Show>>()
+            for ((s, d) in sd) {
+                val items = d.await().map { t ->
+                    (sIdx[TitleCleaner.norm(t.title)] ?: sIdx[TitleCleaner.norm(t.original)])?.firstOrNull()
+                        ?: Show("tmdb:${t.id}", t.title, t.poster, t.rating, "", null, 0L)
+                }.distinctBy { it.id }
+                if (items.count { !it.id.startsWith("tmdb:") } >= 3) ss[s.id] = items
+            }
+            movieCols = mm
+            showCols = ss
         }
     }
 

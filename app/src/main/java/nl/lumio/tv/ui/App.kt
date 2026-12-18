@@ -72,9 +72,11 @@ fun LumioApp() {
             fun due(stamp: String, key: String) =
                 Repo.autoInterval(key)?.let { now - (Repo.sget(stamp, "0").toLongOrNull() ?: 0L) >= it } == true
             if (due("last_content", "auto_content")) {
+                Repo.sput("last_content", now.toString())
                 Repo.load()
                 if (Repo.error == null) Repo.refreshEpg()
             } else if (due("last_epg", "auto_epg")) {
+                Repo.sput("last_epg", now.toString())
                 Repo.refreshEpg()
             }
         }
@@ -100,10 +102,9 @@ fun LumioApp() {
             targetState = top,
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300, delayMillis = 60)) +
-                    androidx.compose.animation.scaleIn(initialScale = 0.95f, animationSpec = androidx.compose.animation.core.tween(300, delayMillis = 60))) togetherWith
-                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)) +
-                        androidx.compose.animation.scaleOut(targetScale = 1.04f, animationSpec = androidx.compose.animation.core.tween(200)))
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) +
+                    androidx.compose.animation.scaleIn(initialScale = 0.98f, animationSpec = androidx.compose.animation.core.tween(160))) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90))
             },
             label = "schermen",
         ) { t ->
@@ -114,6 +115,7 @@ fun LumioApp() {
                     is Overlay.ShowDetail -> ShowDetailScreen(t.show)
                     is Overlay.ManageRows -> ManageRowsScreen(t.screen)
                     Overlay.ManageContent -> ManageContentScreen()
+                    is Overlay.Collection -> CollectionScreen(t.title, t.items)
                     is Overlay.Search -> {
                         SearchScreen()
                         TopBar(searchActive = true, modifier = Modifier.align(Alignment.TopCenter))
@@ -250,7 +252,7 @@ private fun Clock(modifier: Modifier = Modifier) {
             delay(15_000)
         }
     }
-    Text(now, fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = modifier)
+    Text(now, fontSize = 28.sp, fontWeight = FontWeight.Medium, modifier = modifier)
 }
 
 /** Niet-bedienbaar voorbeeld van het menu; volgt direct de keuzes in "Menu aanpassen". */

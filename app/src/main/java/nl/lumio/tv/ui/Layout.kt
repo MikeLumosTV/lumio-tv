@@ -51,24 +51,17 @@ fun rowDefs(screen: String): List<RowDef> = when (screen) {
     "live" -> {
         val c = Repo.catalog
         val have = c.channels.map { it.categoryId }.toSet()
-        c.liveCategories.filter { it.id in have }.map { RowDef("cat:${it.id}", it.name) }
+        c.liveCategories.filter { it.id in have }.map { RowDef("cat:${it.id}", Repo.catLabel("cat:${it.id}", it.name)) }
     }
-    "films" -> {
-        val c = Repo.catalog
-        val have = c.movies.map { it.categoryId }.toSet()
-        listOf(RowDef("trending", "Trending Films")) +
-            c.movieCategories.filter { it.id in have }.map { RowDef("cat:${it.id}", it.name) }
-    }
-    else -> {
-        val c = Repo.catalog
-        val have = c.shows.map { it.categoryId }.toSet()
-        listOf(RowDef("trending", "Trending Series")) +
-            c.showCategories.filter { it.id in have }.map { RowDef("cat:${it.id}", it.name) }
-    }
+    // Eigen categorieën, los van de mappen in je playlist.
+    "films" -> listOf(RowDef("trending", "Trending Films"), RowDef("recent", "Recent toegevoegd")) +
+        nl.lumio.tv.data.Collections.movies.filter { it.id in Repo.movieCols }.map { RowDef("col:${it.id}", it.label) }
+    else -> listOf(RowDef("trending", "Trending Series"), RowDef("recent", "Recent toegevoegd")) +
+        nl.lumio.tv.data.Collections.shows.filter { it.id in Repo.showCols }.map { RowDef("col:${it.id}", it.label) }
 }
 
 @Composable
-fun rememberRowDefs(screen: String): List<RowDef> = remember(screen, Repo.catalog) { rowDefs(screen) }
+fun rememberRowDefs(screen: String): List<RowDef> = remember(screen, Repo.catalog, Repo.movieCols, Repo.showCols, Repo.settings.toMap()) { rowDefs(screen) }
 
 /** Knop onderaan Home, Films en Series om de rijen aan te passen. */
 @Composable
@@ -250,7 +243,7 @@ fun catPrefs(screen: String, defs: List<RowDef>): List<RowPref> {
 /** Inhoud bewerken: per playlist de mappen van Live TV, Films en Series aan of uit zetten en de volgorde bepalen. */
 @Composable
 fun ManageContentScreen() {
-    var tab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("live") }
+    val tab = "live"
     val defs = rememberRowDefs(tab).filter { it.id != "trending" }
     val labels = remember(defs) { defs.associate { it.id to it.label } }
     val full = Repo.rowPrefs(tab, defs)
@@ -278,11 +271,9 @@ fun ManageContentScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("Inhoud bewerken", fontSize = 36.sp, fontWeight = FontWeight.Bold)
-        Text("Zet mappen uit je playlist aan of uit en bepaal de volgorde.", fontSize = 18.sp, color = MutedText, modifier = Modifier.padding(top = 6.dp))
+        Text("Zet Live TV-mappen uit je playlist aan of uit en bepaal de volgorde. Films en series beheer je via Beheren op die pagina.", fontSize = 18.sp, color = MutedText, modifier = Modifier.padding(top = 6.dp))
         Row(Modifier.padding(top = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("Live TV", tab == "live") { tab = "live" }
-            PillButton("Films", tab == "films") { tab = "films" }
-            PillButton("Series", tab == "series") { tab = "series" }
+            PillButton("Live TV", true) { }
             PillButton("Klaar", false) { Nav.back() }
             PillButton("Herstellen", false) { Repo.resetRowPrefs(tab) }
         }

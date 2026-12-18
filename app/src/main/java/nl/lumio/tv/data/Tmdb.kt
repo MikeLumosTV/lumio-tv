@@ -34,7 +34,7 @@ data class CastMember(val name: String, val role: String, val photo: String?)
 
 data class EpMeta(val name: String, val overview: String, val still: String?, val runtime: Int?, val airDate: String? = null)
 
-data class Trend(val id: Int, val title: String, val original: String, val year: String?)
+data class Trend(val id: Int, val title: String, val original: String, val year: String?, val poster: String? = null, val rating: Double = 0.0)
 
 fun Meta.toJson(): JSONObject = JSONObject()
     .put("id", tmdbId).put("title", title).put("overview", overview)
@@ -275,6 +275,32 @@ object Tmdb {
             throw e
         } catch (e: Exception) {
             // geen trending beschikbaar
+        }
+        out
+    }
+
+    /** Een TMDB-lijst (populair, top, een genre…) met een aantal pagina's. */
+    suspend fun list(movie: Boolean, path: String, query: String, pages: Int): List<Trend> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<Trend>()
+        try {
+            for (page in 1..pages) {
+                val arr = permits.withPermit { get(path, "$query&page=$page") }.optJSONArray("results") ?: break
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    out += Trend(
+                        id = o.optInt("id"),
+                        title = o.optString(if (movie) "title" else "name"),
+                        original = o.optString(if (movie) "original_title" else "original_name"),
+                        year = o.optString(if (movie) "release_date" else "first_air_date").take(4).ifBlank { null },
+                        poster = o.optString("poster_path").takeIf { it.isNotBlank() && it != "null" }?.let { IMG + "w342" + it },
+                        rating = o.optDouble("vote_average", 0.0),
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // lijst niet beschikbaar
         }
         out
     }

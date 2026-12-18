@@ -180,7 +180,7 @@ private fun Overview(text: String, onMore: () -> Unit) {
 private fun OverviewDialog(title: String, text: String, onClose: () -> Unit) {
     BackHandler { onClose() }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     FocusSurface(
         onClick = onClose,
         modifier = Modifier
@@ -220,7 +220,7 @@ fun MovieDetailScreen(movie: Movie) {
     val overview = meta?.overview.orEmpty()
     var showMore by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     val versions = remember(movie.id, Repo.catalog, Repo.sget("src_sort", "server")) { Sources.sort(Sources.movieVersions(movie)) { it.name } }
     val resume = versions.firstNotNullOfOrNull { v -> Repo.continueWatching.firstOrNull { it.key == "movie:${v.id}" } }
@@ -255,7 +255,9 @@ fun MovieDetailScreen(movie: Movie) {
                 TitleBlock(meta, title, line)
                 Overview(overview) { showMore = true }
                 Spacer(Modifier.height(14.dp))
-                PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else "Afspelen") {
+                if (movie.id.startsWith("tmdb:")) {
+                    Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
+                } else PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else "Afspelen") {
                     playMovie(resume?.positionMs ?: 0L)
                 }
                 if (resume != null) {
@@ -419,7 +421,7 @@ fun ShowDetailScreen(show: Show) {
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(show.id) {
         try {
-            episodes = Repo.episodes(show)
+            episodes = if (show.id.startsWith("tmdb:")) emptyList() else Repo.episodes(show)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

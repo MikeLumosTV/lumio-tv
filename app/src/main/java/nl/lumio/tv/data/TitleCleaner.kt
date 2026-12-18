@@ -4,7 +4,8 @@ data class Cleaned(val title: String, val year: String?)
 
 /** Maakt van IPTV-namen zoals "NL - Titel (2023) 4K" een zoekbare titel en jaar voor TMDB. */
 object TitleCleaner {
-    private val prefix = Regex("""^\s*[A-Z0-9]{2,4}\s*[|\-:]\s*""")
+    private val prefix = Regex("""^\s*[A-Z0-9]{2,4}\s*[\-:]\s*""")
+    private val pipePrefix = Regex("""^\s*[\p{L}0-9+]{1,8}\s*[|\uFF5C\u2503\u2502\u00A6]+\s*""")
     private val yearParen = Regex("""[(\[]((?:19|20)\d{2})[)\]]""")
     private val brackets = Regex("""\[[^\]]*]""")
     private val parens = Regex("""\([^)]*\)""")
@@ -19,7 +20,9 @@ object TitleCleaner {
     private val dashes = Regex("""\s[-\u2013\u2014]+(?=\s|$)|(?<=^|\s)[-\u2013\u2014]+\s""")
 
     fun clean(raw: String): Cleaned {
-        var s = prefix.replace(raw.trim(), "")
+        var s = raw.trim()
+        repeat(3) { s = pipePrefix.replace(s, "") }
+        s = prefix.replace(s, "")
         var year: String? = null
         yearParen.find(s)?.let {
             year = it.groupValues[1]
@@ -49,11 +52,13 @@ object TitleCleaner {
         """\b(8K|4K|UHD|FHD|HD\+?|SD|RAW|HEVC|H\.?26[45]|50 ?FPS|60 ?FPS|1080p?|720p?|576p?|MULTI|VIP|BACKUP|PREMIUM)\b""",
         RegexOption.IGNORE_CASE,
     )
-    private val channelPrefix = Regex("""^\s*[A-Z0-9]{2,4}\s*[|:]\s*|^\s*[A-Z]{2}\s+-\s+""")
+    private val channelPrefix = Regex("""^\s*[A-Z0-9]{2,4}\s*[:]\s*|^\s*[A-Z]{2}\s+-\s+""")
 
     /** Alleen de zendernaam: zonder landcode, 4K/8K/HD-aanduidingen en losse streepjes of symbolen. */
     fun channel(raw: String): String = channelCache.getOrPut(raw) {
-        var s = channelPrefix.replace(raw.trim(), "")
+        var s = raw.trim()
+        repeat(3) { s = pipePrefix.replace(s, "") }
+        s = channelPrefix.replace(s, "")
         s = brackets.replace(s, " ")
         s = Regex("""\((?:[^)]*\b(?:HD|FHD|4K|8K|SD|RAW|HEVC)\b[^)]*)\)""", RegexOption.IGNORE_CASE).replace(s, " ")
         s = channelTags.replace(s, " ")
@@ -61,5 +66,21 @@ object TitleCleaner {
         s = dashes.replace(s, " ")
         s = spaces.replace(s, " ").trim(' ', '-', '|', ':', '.', '_', '~', '\u2013', '\u2014')
         s.ifBlank { raw.trim() }
+    }
+
+    /** Mapnaam zonder landcode, kwaliteit en schreeuwletters: "NL | ACTION 4K" wordt "Action". */
+    fun category(raw: String): String {
+        var s = raw.trim()
+        repeat(3) { s = pipePrefix.replace(s, "") }
+        s = prefix.replace(s, "")
+        s = channelTags.replace(s, " ")
+        s = symbols.replace(s, " ")
+        s = dashes.replace(s, " ")
+        s = spaces.replace(s, " ").trim(' ', '-', '|', ':', '.', '_', '~', '\u2013', '\u2014')
+        if (s.isBlank()) return raw.trim()
+        if (s == s.uppercase() && s.any { it.isLetter() }) {
+            s = s.lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+        }
+        return s
     }
 }

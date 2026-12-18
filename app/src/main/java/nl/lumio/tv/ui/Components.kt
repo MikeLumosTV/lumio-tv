@@ -66,10 +66,12 @@ fun FocusSurface(
     focusedScale: Float = 1.06f,
     showBorder: Boolean = true,
     focusedContent: Color = Color.White,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Surface(
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(shape),
         colors = ClickableSurfaceDefaults.colors(
@@ -115,7 +117,7 @@ fun PosterCard(
     onFocused: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    Column(Modifier.width(120.dp)) {
+    Column(Modifier.width(150.dp)) {
         FocusSurface(
             onClick = onClick,
             modifier = Modifier
@@ -132,14 +134,15 @@ fun PosterCard(
             if (rank != null) RankNumber(rank, Modifier.align(Alignment.TopStart).padding(start = 8.dp))
             if (progress != null) ProgressBar(progress, Modifier.align(Alignment.BottomStart))
         }
-        Text(
+        val showTitle = Repo.sbool("po_title", true)
+        if (showTitle) Text(
             text = title,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            fontSize = 15.sp,
+            fontSize = 17.sp,
             modifier = Modifier.padding(top = 8.dp, start = 2.dp),
         )
-        if (subtitle != null) {
+        if (subtitle != null && showTitle) {
             Text(
                 text = subtitle,
                 maxLines = 1,

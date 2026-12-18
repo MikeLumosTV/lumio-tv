@@ -27,6 +27,7 @@ sealed interface Overlay {
     data object Search : Overlay
     data class ManageRows(val screen: String) : Overlay
     data object ManageContent : Overlay
+    data class Collection(val title: String, val items: List<Any>) : Overlay
 }
 
 object Nav {

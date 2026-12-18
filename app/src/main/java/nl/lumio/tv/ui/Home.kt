@@ -57,12 +57,12 @@ fun HomeScreen() {
     val featured = remember(c.movies, Repo.trendingMovies) {
         Repo.trendingMovies.ifEmpty { c.movies.filter { it.poster != null }.take(6) }.take(6)
     }
-    // Elke 8 seconden wisselt de slide vanzelf; staat je focus net op een poster, dan wacht hij even.
+    // Elke 15 seconden wisselt de slide vanzelf; staat je focus net op een poster, dan wacht hij 25 seconden.
     LaunchedEffect(featured) {
         var i = 0
         while (featured.size > 1) {
-            delay(8000)
-            if (System.currentTimeMillis() - Nav.spotlightAt > 12000) {
+            delay(15000)
+            if (System.currentTimeMillis() - Nav.spotlightAt > 25000) {
                 i = (i + 1) % featured.size
                 val m = featured[i]
                 Nav.spotlight = Spot(true, m.name, m.poster)
@@ -76,7 +76,7 @@ fun HomeScreen() {
         if (spot != null) {
             androidx.compose.animation.Crossfade(
                 targetState = spot,
-                animationSpec = androidx.compose.animation.core.tween(450),
+                animationSpec = androidx.compose.animation.core.tween(900),
                 label = "spotlight",
             ) { sp -> SpotlightInfo(sp) }
         }
@@ -84,7 +84,7 @@ fun HomeScreen() {
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .height(350.dp)
+                .height(410.dp)
                 .focusRequester(Nav.contentFocus)
                 .focusGroup(),
             contentPadding = PaddingValues(bottom = 32.dp),
@@ -105,12 +105,12 @@ fun HomeScreen() {
                     }
                 }
                 "recentMovies" -> if (c.movies.isNotEmpty()) {
-                    ContentRow("Recent toegevoegd · Films", c.movies.take(30), chevron = true) { m ->
+                    ContentRow("Recent toegevoegd · Films", Repo.moviesUnique.take(30), chevron = true) { m ->
                         MoviePoster(m) { Nav.open(Overlay.MovieDetail(m)) }
                     }
                 }
                 "recentShows" -> if (c.shows.isNotEmpty()) {
-                    ContentRow("Recent toegevoegd · Series", c.shows.take(30), chevron = true) { s ->
+                    ContentRow("Recent toegevoegd · Series", Repo.showsUnique.take(30), chevron = true) { s ->
                         ShowPoster(s) { Nav.open(Overlay.ShowDetail(s)) }
                     }
                 }
@@ -180,7 +180,7 @@ private fun SpotlightInfo(sp: Spot) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE6000000), 0.5f to Color(0x80000000), 0.85f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.35f to Color.Transparent, 0.6f to tint.copy(alpha = 0.7f), 0.8f to tint)))
         Column(
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 150.dp).width(560.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 100.dp).width(640.dp),
             horizontalAlignment = Alignment.Start,
         ) {
             if (meta?.logo != null) {
@@ -194,20 +194,20 @@ private fun SpotlightInfo(sp: Spot) {
             } else {
                 Text(title, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            if (metaLine.isNotEmpty()) Text(metaLine, fontSize = 17.sp, color = Color(0xFFE3E9E3), modifier = Modifier.padding(top = 8.dp))
+            if (metaLine.isNotEmpty()) Text(metaLine, fontSize = 20.sp, color = Color(0xFFE3E9E3), modifier = Modifier.padding(top = 8.dp))
             if (meta != null && meta.rating > 0) {
                 Row(
                     modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x1FFFFFFF)).padding(horizontal = 10.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("TMDB", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFF5AB0E0))
+                    Text("TMDB", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color(0xFF5AB0E0))
                     Spacer(Modifier.width(8.dp))
-                    Text(formatRating(meta.rating), fontSize = 15.sp)
+                    Text(formatRating(meta.rating), fontSize = 17.sp)
                 }
             }
             val overview = meta?.overview.orEmpty()
             if (overview.isNotEmpty()) {
-                Text(overview, fontSize = 16.sp, color = Color(0xFFD3DAD3), maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start, modifier = Modifier.padding(top = 8.dp))
+                Text(overview, fontSize = 21.sp, color = Color(0xFFD3DAD3), maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
