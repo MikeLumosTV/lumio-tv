@@ -33,6 +33,8 @@ sealed interface Overlay {
 object Nav {
     var tab by mutableStateOf(NavTab.Start)
     var addingPlaylist by mutableStateOf(false)
+    /** Staat de Start-slide nog bovenaan in beeld? Dan krijgt de menubalk geen eigen achtergrond. */
+    var heroAtTop by mutableStateOf(false)
     var settingsPage by mutableStateOf<String?>(null)
     val stack = mutableStateListOf<Overlay>()
     /** Zit op de lijst met rijen van het huidige scherm; het menu stuurt de focus hierheen bij "omlaag". */

@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -83,6 +85,10 @@ private fun rememberSlides(): List<Slide> {
     }
 }
 
+/** Hoogte van de slide, gemeten vanaf de bovenkant van het scherm. Het achterliggende deel loopt tot achter het menu. */
+private val HeroHeight = 440.dp
+private val TopPad = 110.dp
+
 @Composable
 fun HeroSlider() {
     val slides = rememberSlides()
@@ -100,35 +106,13 @@ fun HeroSlider() {
         }
     }
 
-    val shape = RoundedCornerShape(24.dp)
-    Box(Modifier.fillMaxWidth().height(330.dp).padding(bottom = 0.dp)) {
-        // De volgende suggestie kijkt aan de rechterkant mee.
-        if (slides.size > 1) {
-            val next = slides[(safe + 1) % slides.size]
-            Box(
-                Modifier
-                    .padding(start = 972.dp)
-                    .width(400.dp)
-                    .fillMaxHeight()
-                    .clip(shape)
-                    .background(Color(0xFF3D4160))
-                    .alpha(0.85f),
-            ) {
-                AsyncImage(model = next.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xA6585B7C), 0.6f to Color.Transparent)))
-                Text(
-                    TitleCleaner.clean(next.name).title,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 30.dp, end = 60.dp, bottom = 34.dp),
-                )
-            }
-        }
-        Box(Modifier.padding(start = 72.dp).width(880.dp).fillMaxHeight().clip(shape).background(Color(0xFF2B3350))) {
-            Crossfade(targetState = slides[safe], animationSpec = tween(600), label = "hero") { sl ->
-                SlideContent(sl, safe, slides.size, onPrev = { go(-1) }, onNext = { go(1) }, onFocus = { focused = it })
+    // De lijst begint 110dp van boven; de slide schuift daarom omhoog zodat hij het hele scherm bovenin vult.
+    Box(Modifier.fillMaxWidth().height(HeroHeight - TopPad)) {
+        Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).offset(y = -TopPad)) {
+            Box(Modifier.fillMaxWidth().height(HeroHeight)) {
+                Crossfade(targetState = slides[safe], animationSpec = tween(600), label = "hero") { sl ->
+                    SlideContent(sl, safe, slides.size, onPrev = { go(-1) }, onNext = { go(1) }, onFocus = { focused = it })
+                }
             }
         }
     }
@@ -147,26 +131,37 @@ private fun SlideContent(sl: Slide, pos: Int, total: Int, onPrev: () -> Unit, on
         meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" },
         (meta?.rating ?: sl.rating).takeIf { it > 0 }?.let { "⭐ " + String.format(java.util.Locale.US, "%.1f", it).replace('.', ',') },
     ).joinToString("  ·  ")
+    val bg = Color(0xFF585B7C)
 
     Box(Modifier.fillMaxSize()) {
         AsyncImage(
             model = meta?.backdrop ?: sl.image,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alignment = Alignment.TopEnd,
+            alignment = Alignment.TopCenter,
             modifier = Modifier.fillMaxSize(),
         )
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xEB282C46), 0.45f to Color(0x8C282C46), 0.8f to Color.Transparent)))
-        Column(Modifier.padding(start = 44.dp, top = 30.dp).width(520.dp)) {
+        // Links donker voor de tekst.
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xEB3C4064), 0.4f to Color(0x8C3C4064), 0.75f to Color.Transparent)))
+        // Boven iets donkerder voor menu en datum; onderaan langzaam vervagen in de achtergrondkleur van de app.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to bg.copy(alpha = 0.55f), 0.18f to Color.Transparent, 0.5f to Color.Transparent,
+                    0.8f to bg.copy(alpha = 0.6f), 1f to bg,
+                ),
+            ),
+        )
+        Column(Modifier.padding(start = 72.dp, top = 150.dp).width(560.dp)) {
             Text("AANBEVOLEN VOOR JOU", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE8C97A), letterSpacing = 2.sp)
-            Text(title, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-            if (line.isNotEmpty()) Text(line, fontSize = 16.sp, color = Color(0xFFD4D8E4), modifier = Modifier.padding(top = 8.dp))
+            Text(title, fontSize = 48.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            if (line.isNotEmpty()) Text(line, fontSize = 16.sp, color = Color(0xFFE0E3EE), modifier = Modifier.padding(top = 8.dp))
             if (overview.isNotEmpty()) {
-                Text(overview, fontSize = 17.sp, lineHeight = 24.sp, color = Color(0xFFCDD1DE), maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
+                Text(overview, fontSize = 17.sp, lineHeight = 24.sp, color = Color(0xFFD4D8E6), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
             }
         }
         Row(
-            Modifier.align(Alignment.BottomStart).padding(start = 44.dp, bottom = 34.dp).onFocusChanged { onFocus(it.hasFocus) },
+            Modifier.align(Alignment.TopStart).padding(start = 72.dp, top = 352.dp).onFocusChanged { onFocus(it.hasFocus) },
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -195,7 +190,7 @@ private fun SlideContent(sl: Slide, pos: Int, total: Int, onPrev: () -> Unit, on
                     if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight) { onNext(); true } else false
                 },
                 shape = RoundedCornerShape(18.dp),
-                container = Color(0x24FFFFFF),
+                container = Color(0x2EFFFFFF),
                 focusedContainer = Color(0x66FFFFFF),
                 focusedScale = 1.06f,
                 showBorder = false,
@@ -206,14 +201,14 @@ private fun SlideContent(sl: Slide, pos: Int, total: Int, onPrev: () -> Unit, on
                 }
             }
         }
-        Row(Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.TopEnd).padding(end = 72.dp, top = 372.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             for (i in 0 until total) {
                 Box(
                     Modifier
                         .height(8.dp)
                         .width(if (i == pos) 26.dp else 8.dp)
                         .clip(CircleShape)
-                        .background(if (i == pos) Color.White else Color(0x66FFFFFF)),
+                        .background(if (i == pos) Color.White else Color(0x73FFFFFF)),
                 )
             }
         }

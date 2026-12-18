@@ -28,6 +28,8 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Login
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -217,6 +219,7 @@ fun ProfileScreen() {
     var editing by remember { mutableStateOf<Profile?>(null) }
     var menu by remember { mutableStateOf<Profile?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var focusedP by remember { mutableStateOf<Profile?>(Repo.profiles.firstOrNull()) }
     var creating by remember { mutableStateOf(Repo.profiles.isEmpty()) }
     val editorOpen = creating || editing != null
     val canLeave = Repo.activeProfile != null && !editorOpen && menu == null
@@ -225,36 +228,59 @@ fun ProfileScreen() {
 
     Box(Modifier.fillMaxSize()) {
         if (!editorOpen) {
-            // Het profielvenster: een donker, zacht vervaagd paneel met afgeronde bovenhoeken en een dunne gekleurde rand,
-            // dat onderaan het scherm doorloopt.
-            // Geen venster en geen rand: de achtergrondkleur van de Start-pagina vult het hele scherm.
-            Box(
-                Modifier.fillMaxSize().background(
-                    androidx.compose.ui.graphics.SolidColor(Color(0xFF585B7C)),
-                ),
-            )
-            Column(Modifier.align(Alignment.TopCenter).padding(top = 120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    if (Repo.profiles.isEmpty()) "Maak je eerste profiel" else "Wie kijkt er?",
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Medium,
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.SolidColor(Color(0xFF585B7C))))
+            // Achtergrond: wat het gekozen profiel als laatste keek.
+            val last = focusedP?.let { Repo.lastWatchedFor(it) }
+            androidx.compose.animation.Crossfade(targetState = last?.image, label = "profielachtergrond") { img ->
+                if (img != null) {
+                    AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+                }
+            }
+            if (last != null) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.horizontalGradient(0f to Color(0xEB3C4064), 0.55f to Color(0x663C4064), 0.85f to Color.Transparent),
+                    ),
                 )
-                Row(Modifier.padding(top = 62.dp), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Repo.profiles.forEachIndexed { i, p ->
-                        ProfileTile(
-                            p = p,
-                            label = p.name,
-                            primary = i == 0,
-                            onLong = { menu = p; confirmDelete = false },
-                        ) {
-                            Repo.selectProfile(p)
-                            Nav.stack.clear()
-                            Nav.tab = NavTab.Start
-                        }
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(0f to Color(0x66585B7C), 0.3f to Color.Transparent, 0.6f to Color(0x66585B7C), 1f to Color(0xF2585B7C)),
+                    ),
+                )
+            }
+            Text(
+                if (Repo.profiles.isEmpty()) "Maak je eerste profiel" else "Wie kijkt er?",
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 72.dp, top = 80.dp),
+            )
+            if (last != null && focusedP != null) {
+                Column(Modifier.align(Alignment.CenterStart).padding(start = 72.dp, top = 120.dp).width(560.dp)) {
+                    Text("${focusedP!!.name} kijkt nu verder:", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color(0xFFE8C97A))
+                    Text(last.title, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    if (last.subtitle.isNotBlank()) Text(last.subtitle, fontSize = 18.sp, color = Color(0xFFD4D8E6), maxLines = 1)
+                }
+            }
+            Row(
+                Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 72.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Repo.profiles.forEach { p ->
+                    ProfileTile(
+                        p = p,
+                        label = p.name,
+                        auto = Repo.autoProfileId == p.id,
+                        onFocus = { focusedP = p },
+                        onLong = { menu = p; confirmDelete = false },
+                    ) {
+                        Repo.selectProfile(p)
+                        Nav.stack.clear()
+                        Nav.tab = NavTab.Start
                     }
-                    if (Repo.profiles.size < MAX_PROFILES) {
-                        ProfileTile(p = null, label = "Profiel toevoegen", primary = false, onLong = null) { creating = true }
-                    }
+                }
+                if (Repo.profiles.size < MAX_PROFILES) {
+                    ProfileTile(p = null, label = "Profiel toevoegen", auto = false, onFocus = {}, onLong = null) { creating = true }
                 }
             }
             if (Repo.profiles.isNotEmpty()) {
@@ -262,7 +288,7 @@ fun ProfileScreen() {
                     "Houd ingedrukt om het profiel te beheren",
                     fontSize = 15.sp,
                     color = Color(0x99C9CED1),
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 72.dp, bottom = 28.dp),
                 )
             }
         } else {
@@ -273,36 +299,38 @@ fun ProfileScreen() {
         }
         val m = menu
         if (m != null && !editorOpen) {
-            Box(Modifier.fillMaxSize().background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
-                Column(
-                    Modifier
-                        .width(420.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Color(0xFF1A1D1F))
-                        .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(28.dp))
-                        .padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    ProfileAvatar(m, 96.dp)
-                    Text(m.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
-                    MenuAction("Bewerken", Icons.Outlined.Edit) { editing = m; menu = null }
-                    if (Repo.profiles.size < MAX_PROFILES) {
-                        MenuAction("Dupliceren", Icons.Outlined.ContentCopy) {
-                            Repo.duplicateProfile(m)
+            val idx = Repo.profiles.indexOfFirst { it.id == m.id }.coerceAtLeast(0)
+            val first = remember { FocusRequester() }
+            LaunchedEffect(m.id) { runCatching { first.requestFocus() } }
+            // Dropdown boven het gekozen profiel.
+            Box(Modifier.fillMaxSize().background(Color(0x55000000)))
+            Column(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = (64 + idx * 124).dp, bottom = 196.dp)
+                    .width(320.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF3C4064))
+                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(20.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val isAuto = Repo.autoProfileId == m.id
+                MenuAction(
+                    "Automatisch inloggen",
+                    if (isAuto) Icons.Outlined.Check else Icons.Outlined.Login,
+                    value = if (isAuto) "Aan" else "Uit",
+                    modifier = Modifier.focusRequester(first),
+                ) { Repo.setAutoProfile(m, !isAuto) }
+                MenuAction("Bewerken", Icons.Outlined.Edit) { editing = m; menu = null }
+                if (Repo.profiles.size > 1) {
+                    MenuAction(if (confirmDelete) "Zeker weten? Druk nogmaals" else "Verwijderen", Icons.Outlined.Delete, danger = true) {
+                        if (confirmDelete) {
+                            Repo.deleteProfile(m)
                             menu = null
-                        }
+                            confirmDelete = false
+                        } else confirmDelete = true
                     }
-                    if (Repo.profiles.size > 1) {
-                        MenuAction(if (confirmDelete) "Zeker weten? Druk nogmaals" else "Verwijderen", Icons.Outlined.Delete, danger = true) {
-                            if (confirmDelete) {
-                                Repo.deleteProfile(m)
-                                menu = null
-                                confirmDelete = false
-                            } else confirmDelete = true
-                        }
-                    }
-                    MenuAction("Sluiten", null) { menu = null; confirmDelete = false }
                 }
             }
         }
@@ -310,12 +338,12 @@ fun ProfileScreen() {
 }
 
 @Composable
-private fun MenuAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, danger: Boolean = false, onClick: () -> Unit) {
+private fun MenuAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, danger: Boolean = false, value: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        container = Color(0x1FFFFFFF),
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        container = Color.Transparent,
         focusedContainer = Color.White,
         focusedContent = if (danger) Color(0xFFC62828) else Color.Black,
         focusedScale = 1.03f,
@@ -323,31 +351,32 @@ private fun MenuAction(label: String, icon: androidx.compose.ui.graphics.vector.
     ) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = if (danger) Color(0xFFFF8A80) else LocalContentColor.current)
-            Text(label, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = if (danger) Color(0xFFFF8A80) else Color.Unspecified)
+            Text(label, fontSize = 19.sp, fontWeight = FontWeight.Medium, color = if (danger) Color(0xFFFF8A80) else Color.Unspecified, modifier = Modifier.weight(1f, fill = value == null))
+            if (value != null) Text(value, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = LocalContentColor.current.copy(alpha = 0.75f))
         }
     }
 }
 
 @Composable
-private fun ProfileTile(p: Profile?, label: String, primary: Boolean, onLong: (() -> Unit)?, onClick: () -> Unit) {
+private fun ProfileTile(p: Profile?, label: String, auto: Boolean, onFocus: () -> Unit, onLong: (() -> Unit)?, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val size = if (p == null) 62.dp else 82.dp
-    Column(Modifier.width(108.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.height(92.dp), contentAlignment = Alignment.Center) {
+    val size = if (p == null) 64.dp else 84.dp
+    Column(Modifier.width(124.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.height(100.dp), contentAlignment = Alignment.Center) {
             FocusSurface(
                 onClick = onClick,
                 onLongClick = onLong,
-                modifier = Modifier.size(size).onFocusChanged { focused = it.hasFocus },
+                modifier = Modifier.size(size).onFocusChanged { focused = it.hasFocus; if (it.hasFocus) onFocus() },
                 shape = CircleShape,
                 container = if (p == null) Color(0x59000000) else Color.Transparent,
                 focusedContainer = if (p == null) Color(0x80000000) else Color.Transparent,
-                focusedScale = 1.12f,
+                focusedScale = 1.14f,
                 showBorder = false,
             ) {
                 if (p != null) {
                     val tileImg = avatarPainter(p.avatar)
                     if (tileImg != null) {
-                        androidx.compose.foundation.Image(tileImg, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
+                        androidx.compose.foundation.Image(tileImg, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
                     } else Box(
                         Modifier.fillMaxSize().clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFE8DEF8), Color(0xFFCFC2EA)))),
                         contentAlignment = Alignment.Center,
@@ -362,7 +391,8 @@ private fun ProfileTile(p: Profile?, label: String, primary: Boolean, onLong: ((
             }
         }
         if (p != null) {
-            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (focused) Color.White else Color(0xFFB8BCC0), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            Text(label, fontSize = 16.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, color = if (focused) Color.White else Color(0xFFD0D3E0), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            if (auto) Text("Automatisch", fontSize = 12.sp, color = Color(0xFFE8C97A), maxLines = 1)
         }
     }
 }

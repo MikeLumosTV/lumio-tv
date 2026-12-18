@@ -211,12 +211,15 @@ private fun menuEntries(): List<NavEntry> = buildList {
 fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(top = 26.dp)) {
         // Vaste achtergrond achter de menubalk: posters schuiven eronder door in plaats van eroverheen.
+        // Bovenaan Start laat de slide de balk zelf achtergrond geven; zodra je scrolt komt de vaste achtergrond terug.
+        val scrimAlpha by androidx.compose.animation.core.animateFloatAsState(if (Nav.heroAtTop) 0f else 1f, androidx.compose.animation.core.tween(250), label = "scrim")
         Box(
             Modifier
                 .align(Alignment.TopStart)
                 .offset(y = (-26).dp)
                 .fillMaxWidth()
                 .height(124.dp)
+                .graphicsLayer { alpha = scrimAlpha }
                 .background(
                     androidx.compose.ui.graphics.Brush.verticalGradient(
                         0f to Color(0xFF585B7C),

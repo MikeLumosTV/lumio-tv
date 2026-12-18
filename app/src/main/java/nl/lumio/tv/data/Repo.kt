@@ -299,6 +299,7 @@ object Repo {
         liveView = prefs.getString("liveview", "list") ?: "list"
         prefs.all.forEach { (k, v) -> if (k.startsWith("set_") && v is String) settings[k.removePrefix("set_")] = v }
         loadProfiles()
+        autoProfileId = prefs.getString("auto_profile", null)
         loadMetaCache()
         // Dubbele playlists of profielen (zelfde id) uit eerdere versies opruimen.
         if (sources.distinctBy { it.id }.size != sources.size) {
@@ -310,6 +311,32 @@ object Repo {
             val clean = profiles.distinctBy { it.id }
             profiles.clear(); profiles.addAll(clean)
             saveProfiles()
+        }
+        // Automatisch inloggen: het gekozen standaardprofiel direct openen.
+        autoProfileId?.let { id -> profiles.firstOrNull { it.id == id }?.let { selectProfile(it) } }
+    }
+
+    /** Het profiel dat bij het starten automatisch wordt geopend (maximaal één). */
+    var autoProfileId by mutableStateOf<String?>(null)
+        private set
+
+    fun setAutoProfile(p: Profile, on: Boolean) {
+        autoProfileId = if (on) p.id else null
+        prefs.edit().apply { if (on) putString("auto_profile", p.id) else remove("auto_profile") }.apply()
+    }
+
+    /** Laatst bekeken titel van een profiel, zonder dat profiel te activeren. */
+    fun lastWatchedFor(p: Profile): WatchItem? {
+        val text = prefs.getString("progress_" + p.id, null) ?: return null
+        return try {
+            val o = JSONArray(text).optJSONObject(0) ?: return null
+            WatchItem(
+                key = o.optString("key"), title = o.optString("title"), subtitle = o.optString("subtitle"),
+                url = o.optString("url"), image = o.s("image"), positionMs = o.optLong("pos"), durationMs = o.optLong("dur"),
+                tmdb = if (o.isNull("tmdb")) null else o.optInt("tmdb"), season = o.optInt("season"), episode = o.optInt("episode"),
+            )
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -354,6 +381,7 @@ object Repo {
 
     fun deleteProfile(p: Profile) {
         profiles.removeAll { it.id == p.id }
+        if (autoProfileId == p.id) setAutoProfile(p, false)
         prefs.edit().apply { prefs.all.keys.filter { it.endsWith("_" + p.id) }.forEach { remove(it) } }.apply()
         if (activeProfile?.id == p.id) {
             activeProfile = null
