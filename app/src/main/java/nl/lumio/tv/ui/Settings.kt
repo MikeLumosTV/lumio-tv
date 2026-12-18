@@ -236,9 +236,6 @@ private fun ConnectionsPage(back: () -> Unit) {
                 }
                 add(SNav(Icons.Outlined.AddCircleOutline, "Account toevoegen") { Repo.editingId = null; Nav.settingsPage = "add" })
             }),
-            SSection("NETWERK", listOf(
-                SNav(Icons.Outlined.Public, "Proxy", sub = "Uit", value = "Binnenkort") {},
-            )),
             SSection(null, listOf(
                 SNav(Icons.Outlined.Delete, if (confirm) "Weet je het zeker? Druk nogmaals" else "Alles verwijderen", danger = true, chevron = false) {
                     if (confirm) { Repo.clearSource(); Nav.settingsPage = null } else confirm = true
@@ -299,7 +296,6 @@ private fun ContentPage(back: () -> Unit) {
                 SNav(Icons.Outlined.Tune, "Inhoud bewerken", sub = "Mappen aan of uit zetten en sorteren") { Nav.open(Overlay.ManageContent) },
                 sToggle("Titels opschonen", "clean_titles", true, sub = "Haalt 4K, 8K, landcodes, symbolen en losse streepjes uit namen van films, series, zenders en categorieën."),
                 SNav(Icons.Outlined.ViewList, "Overzicht bewerken") { Nav.open(Overlay.ManageRows("home")) },
-                SNav(Icons.Outlined.Tv, "24/7-zenders", value = "Binnenkort") {},
             )),
             SSection("AUTOMATISCH VERNIEUWEN", listOf(
                 sPick("Inhoud automatisch vernieuwen", "auto_content", "start", refresh),
@@ -355,14 +351,12 @@ private fun PlayerSettingsPage(back: () -> Unit) {
             SSection("BRONNEN", listOf(
                 sPick("Bronkeuze", "src_mode", "manual", listOf("manual" to "Handmatig", "first" to "Eerste bron afspelen")),
                 sPick("Versies sorteren op", "src_sort", "server", listOf("server" to "Servervolgorde", "quality" to "Kwaliteit")),
-                sToggle("Alle versies direct tonen", "src_all", true),
                 sToggle("Hervatten met laatste bron", "src_resume", true),
                 sToggle("Verder kijken direct afspelen", "src_continue", true),
             )),
             SSection("AFSPELEN", listOf(
                 sPick("Beeldverhouding", "p_aspect", "fit", listOf("fit" to "Aanpassen", "fill" to "Vullen", "orig" to "Origineel")),
                 sPick("Decoder", "p_decoder", "auto", listOf("auto" to "Automatisch", "hw" to "Hardware", "sw" to "Software")),
-                sPick("Buffer", "p_buffer", "normal", listOf("short" to "Kort", "normal" to "Normaal", "long" to "Lang")),
                 sPick("Spoelen", "p_seek", "10", listOf("10" to "10 seconden", "15" to "15 seconden", "30" to "30 seconden")),
             )),
             SSection("SERIES", listOf(
@@ -371,7 +365,6 @@ private fun PlayerSettingsPage(back: () -> Unit) {
             )),
             SSection("INFO IN DE SPELER", listOf(
                 sToggle("Streaminfo tonen (resolutie, HDR, fps)", "p_info", true),
-                sToggle("Klok tonen", "p_clock", true),
             )),
         ),
     )
@@ -526,14 +519,6 @@ private fun NotificationsPage(back: () -> Unit) {
         "Meldingen", back,
         listOf(SSection(null, listOf(
             sToggle("Inhoud vernieuwd", "n_refresh", true),
-            sToggle("Playlist bijna verlopen", "n_expiry", true, sub = "Toont bij het opstarten een melding rechtsboven."),
-            sPick("Waarschuwen vanaf", "n_expiry_days", "7", listOf("3" to "3 dagen", "7" to "7 dagen", "14" to "14 dagen")),
-            SPick(
-                "Testmelding Lumio-abonnement", null,
-                listOf("off" to "Uit", "7" to "Over 7 dagen", "3" to "Over 3 dagen", "1" to "Morgen"),
-                { Repo.sget("lic_test", "off") },
-                { Repo.sput("lic_test", it); Repo.showAppExpiryTest(it) },
-            ),
         ))),
     )
 }
@@ -562,16 +547,9 @@ private fun AppearancePage(back: () -> Unit) {
             SSection("LIVE TV", listOf(
                 SPick("Live TV startweergave", null, listOf("list" to "Lijst met preview", "guide" to "TV-gids"), { Repo.liveView }, { Repo.saveLiveView(it) }),
                 sToggle("Kanaalnamen verbergen", "l_hidenames", false),
-                sPick("Gidsstijl", "l_guidestyle", "colors", listOf("colors" to "Zenderkleuren", "plain" to "Eenvoudig")),
                 sToggle("Recent bekeken bovenaan tonen", "l_recent_top", false),
                 sToggle("Logo's tonen zoals aangeleverd", "l_logos_raw", false),
                 sToggle("Streaminfo bij zendernaam", "l_streaminfo", true),
-            )),
-            SSection("START", listOf(
-                sToggle("Verder kijken samenvoegen", "h_merge_continue", false),
-                sToggle("Favorieten samenvoegen", "h_merge_fav", false),
-                sToggle("Sport in hero", "h_sport_hero", false),
-                sToggle("Sport-icoon op Start", "h_sport_icon", true),
             )),
             SSection("GROEPEN", listOf(
                 SNav(Icons.Outlined.ViewList, "Eigen rijen met widgets", value = "Binnenkort") {},
@@ -581,9 +559,6 @@ private fun AppearancePage(back: () -> Unit) {
                 sToggle("Bekeken-vinkje tonen", "po_check", true),
                 sPick("Score", "po_score", "none", listOf("none" to "Geen", "tmdb" to "TMDB", "imdb" to "IMDb")),
             ), footer = "Geldt voor alle film- en serieposters. De scores op de detailpagina blijven altijd zichtbaar."),
-            SSection("SCORE-LINKS", listOf(
-                sToggle("Links openen in apps", "sc_apps", true),
-            ), footer = "Tik op IMDB of TMDB voor meer informatie. Staat dit aan, dan opent de pagina in de app als die geïnstalleerd is, anders in de browser."),
         ),
     )
 }
@@ -600,6 +575,7 @@ internal fun ConnectionScreen(initialType: String? = null, inPane: Boolean = fal
     var pass by remember { mutableStateOf(current?.password.orEmpty()) }
     var m3u by remember { mutableStateOf(current?.m3uUrl.orEmpty()) }
     var status by remember { mutableStateOf<String?>(null) }
+    var connecting by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -627,12 +603,19 @@ internal fun ConnectionScreen(initialType: String? = null, inPane: Boolean = fal
             FocusSurface(
                 onClick = onClick@{
                     if (plName.isBlank()) { nameMissing = true; status = null; return@onClick }
-                    Repo.saveSource(Source(type, server.trim(), user.trim(), pass, m3u.trim(), plName.trim(), current?.id ?: Repo.newSourceId().also { Repo.editingId = it }))
+                    if (connecting) return@onClick
+                    connecting = true
+                    val isNew = current == null
+                    val sid = current?.id ?: Repo.newSourceId().also { Repo.editingId = it }
+                    Repo.saveSource(Source(type, server.trim(), user.trim(), pass, m3u.trim(), plName.trim(), sid))
                     status = "Verbinden…"
                     scope.launch {
                         Repo.load()
+                        connecting = false
                         status = Repo.error ?: "Verbonden. ${Repo.catalog.channels.size} zenders, ${Repo.catalog.movies.size} films, ${Repo.catalog.shows.size} series."
                         if (Repo.error == null) onConnected?.invoke()
+                        // Een nieuwe playlist die niet verbindt, niet bewaren.
+                        else if (isNew && Repo.loadFailedFor(sid)) Repo.removeSource(sid)
                     }
                 },
                 shape = RoundedCornerShape(26.dp),
@@ -679,44 +662,26 @@ internal fun Field(label: String, value: String, password: Boolean = false, onCh
 
 // ---- Thema's ----------------------------------------------------------------------------
 
+/** Beschikbare thema's. Voeg hier later nieuwe toe: (sleutel, naam). */
 private val Themes = listOf(
-    "red" to "Rood", "gold" to "Goud", "neon" to "Neon", "retro" to "Retro", "blue" to "Blauw",
-    "frosted_dynamic" to "Frosted glass (dynamisch)", "frosted_static" to "Frosted glass (statisch)", "frosted_light" to "Frosted glass (licht)",
-    "kids_sheep" to "Kinderen: Schaap", "kids_rainbow" to "Kinderen: Regenboog",
+    "frosted_dynamic" to "Frosted glass",
 )
 
-private fun themeLabel(k: String) = Themes.firstOrNull { it.first == k }?.second ?: "Frosted glass (dynamisch)"
+private fun themeLabel(k: String) = Themes.firstOrNull { it.first == k }?.second ?: "Frosted glass"
 
 @Composable
 private fun ThemesPage(back: () -> Unit) {
-    val cur = Repo.sget("theme", "frosted_dynamic")
-    fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, key: String, label: String) =
-        SNav(icon, label, chevron = false, checked = cur == key) {
-            Repo.sput("theme", key)
-            if (key == "frosted_dynamic") Repo.saveDynamicBg(true)
-            if (key == "frosted_static") Repo.saveDynamicBg(false)
-        }
+    val cur = Repo.sget("theme", "frosted_dynamic").let { k -> if (Themes.any { it.first == k }) k else "frosted_dynamic" }
     SettingsPage(
         "Thema's", back,
         listOf(
-            SSection("KLEUR", listOf(
-                item(Icons.Outlined.LocalFireDepartment, "red", "Rood"),
-                item(Icons.Outlined.WbSunny, "gold", "Goud"),
-                item(Icons.Outlined.FlashOn, "neon", "Neon"),
-                item(Icons.Outlined.WbTwilight, "retro", "Retro"),
-                item(Icons.Outlined.WaterDrop, "blue", "Blauw"),
-            )),
-            SSection("FROSTED GLASS", listOf(
-                item(Icons.Outlined.Layers, "frosted_dynamic", "Dynamisch"),
-                item(Icons.Outlined.Layers, "frosted_static", "Statisch"),
-                item(Icons.Outlined.Layers, "frosted_light", "Licht"),
-            )),
-            SSection("KINDEREN", listOf(
-                item(Icons.Outlined.ChildCare, "kids_sheep", "Schaap"),
-                item(Icons.Outlined.ChildCare, "kids_rainbow", "Regenboog"),
-            )),
+            SSection("KLEUR", Themes.map { (key, label) ->
+                SNav(Icons.Outlined.Layers, label, chevron = false, checked = cur == key) {
+                    Repo.sput("theme", key)
+                }
+            }),
         ),
-        note = "Dynamisch en Statisch werken al. De kleurthema's volgen in een volgende versie.",
+        note = "Er komen later meer thema's bij.",
     )
 }
 

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,10 +63,18 @@ fun rowDefs(screen: String): List<RowDef> = when (screen) {
         c.liveCategories.filter { it.id in have }.map { RowDef("cat:${it.id}", Repo.catLabel("cat:${it.id}", it.name)) }
     }
     // Eigen categorieën, los van de mappen in je playlist.
-    "films" -> listOf(RowDef("trending", "Trending Films"), RowDef("recent", "Recent toegevoegd")) +
-        nl.lumio.tv.data.Collections.movies.filter { it.id in Repo.movieCols }.map { RowDef("col:${it.id}", it.label) }
-    else -> listOf(RowDef("trending", "Trending Series"), RowDef("recent", "Recent toegevoegd")) +
-        nl.lumio.tv.data.Collections.shows.filter { it.id in Repo.showCols }.map { RowDef("col:${it.id}", it.label) }
+    "films" -> {
+        val have = Repo.catalog.movies.map { it.categoryId }.toSet()
+        listOf(RowDef("trending", "Trending Films"), RowDef("recent", "Recent toegevoegd")) +
+            nl.lumio.tv.data.Collections.movies.filter { it.id in Repo.movieCols }.map { RowDef("col:${it.id}", it.label) } +
+            Repo.catalog.movieCategories.filter { it.id in have }.map { RowDef("pl:${it.id}", Repo.catName(it.name) ?: it.name) }
+    }
+    else -> {
+        val have = Repo.catalog.shows.map { it.categoryId }.toSet()
+        listOf(RowDef("trending", "Trending Series"), RowDef("recent", "Recent toegevoegd")) +
+            nl.lumio.tv.data.Collections.shows.filter { it.id in Repo.showCols }.map { RowDef("col:${it.id}", it.label) } +
+            Repo.catalog.showCategories.filter { it.id in have }.map { RowDef("pl:${it.id}", Repo.catName(it.name) ?: it.name) }
+    }
 }
 
 @Composable
@@ -175,7 +184,7 @@ private fun ManageRow(label: String, pref: RowPref, canUp: Boolean, canDown: Boo
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        PillButton(if (pref.visible) "Aan" else "Uit", primary = pref.visible, minWidth = 84, onClick = onToggle)
+        PillButton(if (pref.visible) "Aan" else "Uit", primary = pref.visible, minWidth = 100, onClick = onToggle)
         Spacer8()
         ArrowButton(Icons.Outlined.KeyboardArrowUp, "Omhoog", canUp, onUp)
         Spacer8()
@@ -232,7 +241,9 @@ private fun PillButton(label: String, primary: Boolean, minWidth: Int = 0, onCli
             fontWeight = FontWeight.Medium,
             color = if (primary) Color.Black else Color.Unspecified,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp).then(if (minWidth > 0) Modifier.fillMaxWidth() else Modifier),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = if (minWidth > 0) 6.dp else 24.dp, vertical = 10.dp).then(if (minWidth > 0) Modifier.fillMaxWidth() else Modifier),
         )
     }
 }
@@ -251,12 +262,14 @@ fun catPrefs(screen: String, defs: List<RowDef>): List<RowPref> {
 /** Inhoud bewerken: per playlist de mappen van Live TV, Films en Series aan of uit zetten en de volgorde bepalen. */
 @Composable
 fun ManageContentScreen() {
-    val tab = "live"
-    val defs = rememberRowDefs(tab).filter { it.id != "trending" }
+    var tab by remember { mutableStateOf("live") }
+    val screen = if (tab == "series") "series" else tab
+    val prefix = if (tab == "live") "cat:" else "pl:"
+    val defs = rememberRowDefs(screen).filter { it.id.startsWith(prefix) }
     val labels = remember(defs) { defs.associate { it.id to it.label } }
-    val full = Repo.rowPrefs(tab, defs)
+    val full = Repo.rowPrefs(screen, rememberRowDefs(screen))
     val shown = full.filter { it.id in labels }
-    fun sidOf(id: String) = Repo.sourceOf(id.removePrefix("cat:"))
+    fun sidOf(id: String) = Repo.sourceOf(id.removePrefix(prefix))
     val groups = Repo.sources.map { it.id }.map { sid -> sid to shown.filter { sidOf(it.id) == sid } }.filter { it.second.isNotEmpty() }
 
     /** Verplaatst een map binnen zijn eigen playlist. */
@@ -268,29 +281,33 @@ fun ManageContentScreen() {
         val a = l.indexOfFirst { it.id == id }
         val b = l.indexOfFirst { it.id == other.id }
         val t = l[a]; l[a] = l[b]; l[b] = t
-        Repo.saveRowPrefs(tab, l)
+        Repo.saveRowPrefs(screen, l)
     }
     fun toggle(id: String) {
-        Repo.saveRowPrefs(tab, full.map { if (it.id == id) it.copy(visible = !it.visible) else it })
+        Repo.saveRowPrefs(screen, full.map { if (it.id == id) it.copy(visible = !it.visible) else it })
     }
 
     Column(
-        Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 24.dp, start = 280.dp, end = 280.dp),
+        Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 24.dp, start = 180.dp, end = 180.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("Inhoud bewerken", fontSize = 36.sp, fontWeight = FontWeight.Bold)
-        Text("Zet Live TV-mappen uit je playlist aan of uit en bepaal de volgorde. Films en series beheer je via Beheren op die pagina.", fontSize = 18.sp, color = MutedText, modifier = Modifier.padding(top = 6.dp))
-        Row(Modifier.padding(top = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("Live TV", true) { }
+        Text("Zet de mappen uit je playlist aan of uit en bepaal de volgorde. Mappen van Films en Series verschijnen als rij op die pagina.", fontSize = 18.sp, color = MutedText, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        Row(Modifier.padding(top = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton("Live TV", tab == "live") { tab = "live" }
+            PillButton("Films", tab == "films") { tab = "films" }
+            PillButton("Series", tab == "series") { tab = "series" }
             PillButton("Klaar", false) { Nav.back() }
-            PillButton("Herstellen", false) { Repo.resetRowPrefs(tab) }
+            PillButton("Herstellen", false) {
+                if (tab == "live") Repo.resetRowPrefs("live") else Repo.saveRowPrefs(screen, full.filterNot { it.id.startsWith("pl:") })
+            }
         }
         if (shown.isEmpty()) {
             Text("Geen mappen gevonden. Controleer je verbinding.", fontSize = 18.sp, color = MutedText)
         }
         LazyColumn(Modifier.height(400.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             groups.forEach { (sid, list) ->
-                item(key = "h$sid") {
+                item(key = "h$tab$sid") {
                     Text(Repo.sourceName(sid), fontSize = 17.sp, fontWeight = FontWeight.Medium, color = MutedText, modifier = Modifier.padding(start = 8.dp, top = 8.dp))
                 }
                 items(list.size, key = { list[it].id }) { i ->

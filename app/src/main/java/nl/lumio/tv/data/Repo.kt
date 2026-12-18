@@ -43,6 +43,11 @@ object Repo {
 
     fun sourceName(sid: String): String =
         sources.firstOrNull { it.id == sid }?.let { it.name.ifBlank { it.username }.ifBlank { null } } ?: "Playlist"
+    /** Is het laden van déze playlist mislukt? Bij meerdere playlists staat de naam voor de foutmelding. */
+    fun loadFailedFor(sid: String): Boolean {
+        val e = error ?: return false
+        return sources.size <= 1 || e.contains(sourceName(sid) + ":")
+    }
     fun sourceOf(id: String): String = id.substringBefore('~', "")
     fun rawId(id: String): String = id.substringAfter('~')
     fun newSourceId(): String { var n = 1; while (sources.any { it.id == "p$n" }) n++; return "p$n" }
@@ -58,12 +63,12 @@ object Repo {
 
     /** Toont (één keer per start) een melding als de playlist bijna verloopt. */
     private fun checkExpiry() {
-        if (expiryShown || !sbool("n_expiry", true)) return
+        if (expiryShown) return
         // Kies de playlist die het eerst verloopt (van alle playlists met een einddatum).
         val (sid, exp) = sources.mapNotNull { src -> accounts[src.id]?.expiresAt?.let { src.id to it } }.minByOrNull { it.second } ?: return
         val ms = exp * 1000
         val days = Math.floorDiv(ms - System.currentTimeMillis(), 86_400_000L)
-        val limit = sget("n_expiry_days", "7").toLongOrNull() ?: 7L
+        val limit = 7L
         if (days > limit) return
         expiryShown = true
         expiryUrgent = days <= 3
@@ -256,7 +261,13 @@ object Repo {
     lateinit var appContext: Context
         private set
 
+    private var initialized = false
+
     fun init(ctx: Context) {
+        // De activity kan opnieuw worden gemaakt terwijl Repo al bestaat (terugkeren uit een andere speler, systeemwijziging).
+        // Opnieuw inladen zou playlists en profielen dubbel aan de lijsten toevoegen.
+        if (initialized) return
+        initialized = true
         appContext = ctx.applicationContext
         prefs = ctx.getSharedPreferences("lumio", Context.MODE_PRIVATE)
         metaFile = File(ctx.filesDir, "tmdb_cache.json")
@@ -289,6 +300,17 @@ object Repo {
         prefs.all.forEach { (k, v) -> if (k.startsWith("set_") && v is String) settings[k.removePrefix("set_")] = v }
         loadProfiles()
         loadMetaCache()
+        // Dubbele playlists of profielen (zelfde id) uit eerdere versies opruimen.
+        if (sources.distinctBy { it.id }.size != sources.size) {
+            val clean = sources.distinctBy { it.id }
+            sources.clear(); sources.addAll(clean)
+            persistSources()
+        }
+        if (profiles.distinctBy { it.id }.size != profiles.size) {
+            val clean = profiles.distinctBy { it.id }
+            profiles.clear(); profiles.addAll(clean)
+            saveProfiles()
+        }
     }
 
     // ---- Profielen (altijd bewaard, los van de playlist) ---------------------------------
@@ -398,7 +420,7 @@ object Repo {
         val ids = defs.map { it.id }.toSet()
         val kept = saved.filter { it.id in ids }
         val known = kept.map { it.id }.toSet()
-        return kept + defs.filter { it.id !in known }.map { RowPref(it.id, !(it.id.startsWith("mcol:g") || it.id.startsWith("scol:g"))) }
+        return kept + defs.filter { it.id !in known }.map { RowPref(it.id, !(it.id.startsWith("mcol:g") || it.id.startsWith("scol:g") || it.id.startsWith("pl:"))) }
     }
 
     fun saveRowPrefs(screen: String, list: List<RowPref>) {
@@ -638,7 +660,6 @@ object Repo {
         sput("last_content", System.currentTimeMillis().toString())
         if (error == null) {
             checkExpiry()
-            sget("lic_test", "off").let { if (it != "off") showAppExpiryTest(it) }
         }
         loadTrending()
     }

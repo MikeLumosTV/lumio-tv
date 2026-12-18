@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
@@ -207,7 +210,23 @@ private fun menuEntries(): List<NavEntry> = buildList {
 @Composable
 fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(top = 26.dp)) {
+        // Vaste achtergrond achter de menubalk: posters schuiven eronder door in plaats van eroverheen.
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .offset(y = (-26).dp)
+                .fillMaxWidth()
+                .height(124.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to Color(0xFF585B7C),
+                        0.72f to Color(0xFF585B7C),
+                        1f to Color(0x00585B7C),
+                    ),
+                ),
+        )
         val prof = Repo.activeProfile
+        val topImg = avatarPainter(prof?.avatar)
         FocusSurface(
             onClick = { Repo.profilePicked = false },
             modifier = Modifier
@@ -215,12 +234,14 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
                 .padding(start = 72.dp)
                 .size(52.dp),
             shape = RoundedCornerShape(11.dp),
-            container = prof?.tint() ?: Color(0xFF8A6A4A),
-            focusedContainer = prof?.tint() ?: Color(0xFF8A6A4A),
+            container = if (topImg != null) Color(0xFFD9CFF2) else prof?.tint() ?: Color(0xFF8A6A4A),
+            focusedContainer = if (topImg != null) Color(0xFFD9CFF2) else prof?.tint() ?: Color(0xFF8A6A4A),
             focusedScale = 1.12f,
             showBorder = false,
         ) {
-            Text(prof?.avatar?.ifBlank { null } ?: prof?.name?.take(1)?.uppercase() ?: "L", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+            if (topImg != null) {
+                androidx.compose.foundation.Image(topImg, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = 1.12f, scaleY = 1.12f))
+            } else Text(prof?.avatar?.ifBlank { null } ?: prof?.name?.take(1)?.uppercase() ?: "L", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
         }
         Column(Modifier.align(Alignment.CenterStart).padding(start = 136.dp)) {
             val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }

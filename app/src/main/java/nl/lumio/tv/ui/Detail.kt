@@ -159,7 +159,7 @@ private fun SimilarRow(movies: List<Movie>, shows: List<Show>) {
 }
 
 /** Omlijnd afspeeldriehoekje met ronde hoeken, zoals in het voorbeeld. */
-private val PlayOutlineIcon: androidx.compose.ui.graphics.vector.ImageVector = androidx.compose.ui.graphics.vector.ImageVector.Builder(
+internal val PlayOutlineIcon: androidx.compose.ui.graphics.vector.ImageVector = androidx.compose.ui.graphics.vector.ImageVector.Builder(
     name = "PlayOutline", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
 ).apply {
     path(
@@ -590,7 +590,7 @@ fun ShowDetailScreen(show: Show) {
         Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
-                Box(Modifier.fillParentMaxHeight(0.62f).fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                     Column(Modifier.align(Alignment.TopStart).padding(start = 67.dp, top = 58.dp).width(780.dp)) {
                         Text(title, fontSize = 40.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val yearLine = listOfNotNull(

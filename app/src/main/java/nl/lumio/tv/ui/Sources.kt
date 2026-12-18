@@ -117,7 +117,7 @@ object Sources {
 /** Lijst met bronnen in een grote kaart: titel, containertype en badges voor kwaliteit, geluid en taal. */
 @Composable
 fun SourcePicker(title: String, logo: String?, choices: List<SourceChoice>, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    var all by remember { mutableStateOf(Repo.sbool("src_all", true) || choices.size <= 3) }
+    var all by remember { mutableStateOf(true) }
     val shown = if (all) choices.size else 3
     val fr = remember { FocusRequester() }
     androidx.activity.compose.BackHandler { onDismiss() }

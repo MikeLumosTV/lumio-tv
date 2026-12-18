@@ -115,9 +115,10 @@ fun HomeScreen() {
                 .focusGroup(),
             contentPadding = PaddingValues(top = 110.dp, bottom = 48.dp),
         ) {
+        item(key = "hero") { Box(Modifier.padding(bottom = 20.dp)) { HeroSlider() } }
         itemsIndexed(visibleRows, key = { _, p -> p.id }) { index, p ->
           // De rij waar je op staat schuift altijd helemaal naar boven in het vak; de rij erboven verdwijnt dan netjes.
-          Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { runCatching { listState.animateScrollToItem(index) } } }) {
+          Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { runCatching { listState.animateScrollToItem(if (index == 0) 0 else index + 1) } } }) {
             when (p.id) {
                 "continue" -> {
                     if (Repo.continueWatching.isNotEmpty()) {

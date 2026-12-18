@@ -49,6 +49,16 @@ fun MoviesScreen() {
                 p.id == "recent" -> ContentRow("Recent toegevoegd", Repo.moviesUnique.take(30), chevron = true, onMore = { Nav.open(Overlay.Collection("Recent toegevoegd · Films", Repo.moviesUnique.take(300))) }) { m ->
                     MoviePoster(m) { Nav.open(Overlay.MovieDetail(m)) }
                 }
+                p.id.startsWith("pl:") -> {
+                    val cid = p.id.removePrefix("pl:")
+                    val list = remember(c.movies, cid) { c.movies.filter { it.categoryId == cid }.sortedByDescending { it.added } }
+                    if (list.isNotEmpty()) {
+                        val label = Repo.catName(c.movieCategories.firstOrNull { it.id == cid }?.name) ?: "Map"
+                        ContentRow(label, list.take(40), chevron = true, onMore = { Nav.open(Overlay.Collection(label, list.take(300))) }) { m ->
+                            MoviePoster(m) { Nav.open(Overlay.MovieDetail(m)) }
+                        }
+                    }
+                }
                 p.id.startsWith("col:") -> {
                     val id = p.id.removePrefix("col:")
                     val list = Repo.movieCols[id]?.filter { !(noMissing && it.id.startsWith("tmdb:")) }
@@ -85,6 +95,16 @@ fun ShowsScreen() {
                 }
                 p.id == "recent" -> ContentRow("Recent toegevoegd", Repo.showsUnique.take(30), chevron = true, onMore = { Nav.open(Overlay.Collection("Recent toegevoegd · Series", Repo.showsUnique.take(300))) }) { s ->
                     ShowPoster(s) { Nav.open(Overlay.ShowDetail(s)) }
+                }
+                p.id.startsWith("pl:") -> {
+                    val cid = p.id.removePrefix("pl:")
+                    val list = remember(c.shows, cid) { c.shows.filter { it.categoryId == cid }.sortedByDescending { it.added } }
+                    if (list.isNotEmpty()) {
+                        val label = Repo.catName(c.showCategories.firstOrNull { it.id == cid }?.name) ?: "Map"
+                        ContentRow(label, list.take(40), chevron = true, onMore = { Nav.open(Overlay.Collection(label, list.take(300))) }) { sh ->
+                            ShowPoster(sh) { Nav.open(Overlay.ShowDetail(sh)) }
+                        }
+                    }
                 }
                 p.id.startsWith("col:") -> {
                     val id = p.id.removePrefix("col:")

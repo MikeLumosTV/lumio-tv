@@ -189,12 +189,15 @@ private fun AddPlaylistForm(type: String, onClose: () -> Unit) {
                 scope.launch {
                     Repo.load()
                     busy = false
-                    if (Repo.error == null) {
+                    if (!Repo.loadFailedFor(sid)) {
                         status = "Playlist toegevoegd"
                         onClose()
                     } else {
                         failed = true
                         status = Repo.error
+                        // Mislukte verbinding: de playlist niet bewaren, anders blijft er een halve playlist achter.
+                        Repo.removeSource(sid)
+                        createdId = null
                     }
                 }
             },

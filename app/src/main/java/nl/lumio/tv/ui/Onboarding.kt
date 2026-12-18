@@ -175,6 +175,7 @@ fun WelcomeScreen() {
 
 /** Avatars om uit te kiezen, per groep. De kleur volgt de plek in de lijst. */
 private val AvatarGroups = listOf(
+    "Figuren" to (1..18).map { "img:avatar_%02d".format(it) },
     "Film" to listOf("🎬", "🍿", "🎥", "🎭", "🏆", "📺", "🎤", "🎧", "📼", "🎦", "🌟", "🎩"),
     "Helden" to listOf("🦸", "🦹", "🥷", "🧙", "🧛", "🧞", "🧜", "🤠", "👮", "🧝", "🧚", "🤴"),
     "Monsters" to listOf("👻", "🧟", "👽", "🤖", "🦖", "🐉", "💀", "🎃", "🐺", "🦇", "🦈", "👹"),
@@ -185,9 +186,23 @@ private fun avatarBrush(c: Color) = Brush.linearGradient(
     listOf(androidx.compose.ui.graphics.lerp(c, Color.White, 0.22f), androidx.compose.ui.graphics.lerp(c, Color.Black, 0.38f)),
 )
 
+/** De afbeelding bij een avatar als die "img:naam" is (een 3D-figuur uit res/drawable), anders null (dan is het een emoji of letter). */
+@Composable
+fun avatarPainter(a: String?): androidx.compose.ui.graphics.painter.Painter? {
+    if (a == null || !a.startsWith("img:")) return null
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val id = remember(a) { ctx.resources.getIdentifier(a.removePrefix("img:"), "drawable", ctx.packageName) }
+    return if (id != 0) androidx.compose.ui.res.painterResource(id) else null
+}
+
 /** Rondje met de gekozen avatar, of de beginletter als er nog geen avatar is. */
 @Composable
 fun ProfileAvatar(p: Profile?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val img = avatarPainter(p?.avatar)
+    if (img != null) {
+        androidx.compose.foundation.Image(img, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = modifier.size(size).clip(CircleShape))
+        return
+    }
     Box(
         modifier.size(size).clip(CircleShape).background(avatarBrush(p?.tint() ?: Color(0xFF8A6A4A))),
         contentAlignment = Alignment.Center,
@@ -212,21 +227,13 @@ fun ProfileScreen() {
         if (!editorOpen) {
             // Het profielvenster: een donker, zacht vervaagd paneel met afgeronde bovenhoeken en een dunne gekleurde rand,
             // dat onderaan het scherm doorloopt.
-            Box(Modifier.fillMaxSize().background(Color(0xFF3A1319)))
-            val cardShape = RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp)
+            // Geen venster en geen rand: de achtergrondkleur van de Start-pagina vult het hele scherm.
             Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 110.dp)
-                    .width(1046.dp)
-                    .height(900.dp)
-                    .clip(cardShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF0E1D24), Color(0xFF10262B), Color(0xFF241D22), Color(0xFF3A1A22))))
-                    .border(2.dp, Color(0xFFE0314B), cardShape),
-            ) {
-                Box(Modifier.align(Alignment.TopCenter).padding(top = 20.dp).size(700.dp, 340.dp).background(Brush.radialGradient(listOf(Color(0x553E5450), Color.Transparent))))
-            }
-            Column(Modifier.align(Alignment.TopCenter).padding(top = 168.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Modifier.fillMaxSize().background(
+                    androidx.compose.ui.graphics.SolidColor(Color(0xFF585B7C)),
+                ),
+            )
+            Column(Modifier.align(Alignment.TopCenter).padding(top = 120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     if (Repo.profiles.isEmpty()) "Maak je eerste profiel" else "Wie kijkt er?",
                     fontSize = 32.sp,
@@ -338,7 +345,16 @@ private fun ProfileTile(p: Profile?, label: String, primary: Boolean, onLong: ((
                 showBorder = false,
             ) {
                 if (p != null) {
-                    ProfileAvatar(p, size)
+                    val tileImg = avatarPainter(p.avatar)
+                    if (tileImg != null) {
+                        androidx.compose.foundation.Image(tileImg, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
+                    } else Box(
+                        Modifier.fillMaxSize().clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFE8DEF8), Color(0xFFCFC2EA)))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val g = p.avatar.ifBlank { null } ?: p.name.take(1).uppercase()
+                        Text(g, fontSize = (size.value * 0.46f).sp, fontWeight = FontWeight.Bold, color = Color(0xFF4A3A6A))
+                    }
                     if (focused) Box(Modifier.fillMaxSize().border(3.dp, Color.White, CircleShape))
                 } else {
                     Icon(Icons.Outlined.Add, contentDescription = label, modifier = Modifier.align(Alignment.Center).size(30.dp))
@@ -410,7 +426,10 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
                         focusedContainer = Color.Transparent,
                         focusedScale = 1.12f,
                     ) {
-                        Box(Modifier.fillMaxSize().clip(CircleShape).background(avatarBrush(c)), contentAlignment = Alignment.Center) {
+                        val gridImg = avatarPainter(a)
+                        if (gridImg != null) {
+                            androidx.compose.foundation.Image(gridImg, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
+                        } else Box(Modifier.fillMaxSize().clip(CircleShape).background(avatarBrush(c)), contentAlignment = Alignment.Center) {
                             Text(a, fontSize = 42.sp)
                         }
                         if (a == avatar) Box(Modifier.fillMaxSize().border(4.dp, Color.White, CircleShape))
