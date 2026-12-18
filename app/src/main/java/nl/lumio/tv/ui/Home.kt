@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
@@ -112,7 +113,7 @@ fun HomeScreen() {
                 .focusGroup(),
             contentPadding = PaddingValues(bottom = 32.dp),
         ) {
-        androidx.compose.foundation.lazy.itemsIndexed(visibleRows, key = { _, p -> p.id }) { index, p ->
+        itemsIndexed(visibleRows, key = { _, p -> p.id }) { index, p ->
           // De rij waar je op staat schuift altijd helemaal naar boven in het vak; de rij erboven verdwijnt dan netjes.
           Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { runCatching { listState.animateScrollToItem(index) } } }) {
             when (p.id) {
