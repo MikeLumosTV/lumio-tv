@@ -339,7 +339,7 @@ fun MovieDetailScreen(movie: Movie) {
         Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
-                Box(Modifier.fillParentMaxHeight(0.79f).fillMaxWidth()) {
+                Box(Modifier.fillParentMaxHeight(0.62f).fillMaxWidth()) {
                     Column(Modifier.align(Alignment.TopStart).padding(start = 67.dp, top = 58.dp).width(780.dp)) {
                         Text(title, fontSize = 40.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val yearLine = listOfNotNull(
@@ -354,7 +354,7 @@ fun MovieDetailScreen(movie: Movie) {
                             if (movie.id.startsWith("tmdb:")) {
                                 Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
                             } else {
-                                PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else "Afspelen", progress = resume?.let { it.positionMs.toFloat() / it.durationMs }) {
+                                PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else "Afspelen") {
                                     playMovie(resume?.positionMs ?: 0L)
                                 }
                             }
@@ -374,7 +374,6 @@ fun MovieDetailScreen(movie: Movie) {
                                 }
                             }
                         }
-                        ScoresRow(meta)
                                             }
                 }
             }
@@ -591,7 +590,7 @@ fun ShowDetailScreen(show: Show) {
         Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
-                Box(Modifier.fillParentMaxHeight(0.79f).fillMaxWidth()) {
+                Box(Modifier.fillParentMaxHeight(0.62f).fillMaxWidth()) {
                     Column(Modifier.align(Alignment.TopStart).padding(start = 67.dp, top = 58.dp).width(780.dp)) {
                         Text(title, fontSize = 40.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val yearLine = listOfNotNull(
@@ -607,7 +606,7 @@ fun ShowDetailScreen(show: Show) {
                         val resumeEp = resume?.let { r -> eps?.firstOrNull { "ep:${it.id}" == r.key } }
                         Row(Modifier.padding(top = 29.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (resume != null && resumeEp != null) {
-                                PlayButton(Modifier.focusRequester(focus), label = "Hervat ${resume.subtitle}", progress = resume.positionMs.toFloat() / resume.durationMs) { playEpisode(resumeEp, resume.positionMs) }
+                                PlayButton(Modifier.focusRequester(focus), label = "Hervat ${resume.subtitle}") { playEpisode(resumeEp, resume.positionMs) }
                             } else if (firstEp != null) {
                                 PlayButton(Modifier.focusRequester(focus), label = "Afspelen S${firstEp.season} · E${firstEp.number}") { playEpisode(firstEp) }
                             } else if (show.id.startsWith("tmdb:")) {
@@ -625,7 +624,6 @@ fun ShowDetailScreen(show: Show) {
                                 }
                             }
                         }
-                        ScoresRow(meta)
                                             }
                 }
             }
