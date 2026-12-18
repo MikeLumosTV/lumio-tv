@@ -30,6 +30,8 @@ data class Meta(
     val cast: List<CastMember> = emptyList(),
     val studios: List<Pair<String, String?>> = emptyList(),
     val episodes: Int? = null,
+    /** true als de studio-logo's al zijn opgehaald (oudere opgeslagen gegevens hebben die nog niet). */
+    val studiosV: Boolean = false,
 )
 
 data class CastMember(val name: String, val role: String, val photo: String?)
@@ -43,7 +45,7 @@ fun Meta.toJson(): JSONObject = JSONObject()
     .put("poster", poster ?: JSONObject.NULL).put("backdrop", backdrop ?: JSONObject.NULL)
     .put("logo", logo ?: JSONObject.NULL).put("rating", rating)
     .put("year", year ?: JSONObject.NULL).put("genres", JSONArray(genres))
-    .put("runtime", runtime ?: JSONObject.NULL).put("seasons", seasons ?: JSONObject.NULL).put("episodes", episodes ?: JSONObject.NULL)
+    .put("runtime", runtime ?: JSONObject.NULL).put("seasons", seasons ?: JSONObject.NULL).put("episodes", episodes ?: JSONObject.NULL).put("studiosV", studiosV)
     .put("imdbId", imdbId ?: JSONObject.NULL).put("imdb", imdb ?: JSONObject.NULL).put("rt", rt ?: JSONObject.NULL)
     .put("cast", JSONArray().also { arr -> cast.forEach { arr.put(JSONArray().put(it.name).put(it.role).put(it.photo ?: "")) } })
     .put("studios", JSONArray().also { arr -> studios.forEach { arr.put(JSONArray().put(it.first).put(it.second ?: "")) } })
@@ -64,6 +66,7 @@ fun metaFromJson(o: JSONObject): Meta {
         runtime = if (o.isNull("runtime")) null else o.optInt("runtime"),
         seasons = if (o.isNull("seasons")) null else o.optInt("seasons"),
         episodes = if (o.isNull("episodes")) null else o.optInt("episodes"),
+        studiosV = o.optBoolean("studiosV", false),
         imdbId = o.s("imdbId"),
         imdb = if (o.isNull("imdb")) null else o.optDouble("imdb"),
         rt = if (o.isNull("rt")) null else o.optInt("rt"),
@@ -137,6 +140,7 @@ object Tmdb {
             runtime = runtime.takeIf { it > 0 },
             seasons = d.optInt("number_of_seasons").takeIf { it > 0 },
             episodes = d.optInt("number_of_episodes").takeIf { it > 0 },
+            studiosV = true,
             info = buildInfo(d, movie, runtime),
             imdbId = d.s("imdb_id") ?: d.optJSONObject("external_ids")?.s("imdb_id"),
             cast = castList(d),

@@ -174,8 +174,14 @@ class XtreamApi(
         return out.sortedWith(compareBy({ it.season }, { it.number }))
     }
 
-    fun shortEpg(streamId: String, limit: Int = 3): List<EpgItem> {
-        val json = JSONObject(call("get_short_epg", "&stream_id=$streamId&limit=$limit"))
+    /** De volledige gids van een zender (bijna alle servers leveren hiermee een hele dag). */
+    fun fullEpg(streamId: String): List<EpgItem> = parseEpg(call("get_simple_data_table", "&stream_id=$streamId"))
+
+    fun shortEpg(streamId: String, limit: Int = 3): List<EpgItem> =
+        parseEpg(call("get_short_epg", "&stream_id=$streamId&limit=$limit"))
+
+    private fun parseEpg(text: String): List<EpgItem> {
+        val json = JSONObject(text)
         val a = json.optJSONArray("epg_listings") ?: return emptyList()
         return List(a.length()) { i ->
             val o = a.getJSONObject(i)

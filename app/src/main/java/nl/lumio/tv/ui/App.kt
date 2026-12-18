@@ -111,9 +111,8 @@ fun LumioApp() {
             targetState = top,
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(380, delayMillis = 120)) +
-                    androidx.compose.animation.scaleIn(initialScale = 0.985f, animationSpec = androidx.compose.animation.core.tween(380, delayMillis = 120))) togetherWith
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240)) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(110))
             },
             label = "schermen",
         ) { t ->
@@ -246,7 +245,6 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
                 }
             }
         }
-        Clock(Modifier.align(Alignment.CenterEnd).padding(end = 72.dp))
     }
 }
 

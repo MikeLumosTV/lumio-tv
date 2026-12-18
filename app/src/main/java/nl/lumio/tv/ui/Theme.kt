@@ -71,17 +71,9 @@ fun DynamicBackground(modifier: Modifier = Modifier) {
         Box(modifier.fillMaxSize().background(AppBackground))
         return
     }
-    val t = rememberInfiniteTransition(label = "bg")
-    val a by t.animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(26000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "a",
-    )
-    val b by t.animateFloat(
-        1f, 0f,
-        infiniteRepeatable(tween(34000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "b",
-    )
+    // Vast verloop in plaats van bewegende vlakken: een voortdurend bewegende achtergrond kost op een tv elke beeld extra rekenwerk.
+    val a = 0.5f
+    val b = 0.5f
     Canvas(modifier.fillMaxSize().background(Color(0xFF070A08))) {
         val w = size.width
         val h = size.height
@@ -109,13 +101,13 @@ fun AmbientBackground() {
     DynamicBackground()
     val url = Repo.ambient?.takeIf { Repo.ambientOn } ?: return
     val ctx = LocalContext.current
-    Crossfade(targetState = url, animationSpec = androidx.compose.animation.core.tween(1200), label = "ambient") { u ->
+    Crossfade(targetState = url, animationSpec = androidx.compose.animation.core.tween(600), label = "ambient") { u ->
         Box(Modifier.fillMaxSize()) {
             AsyncImage(
                 model = ImageRequest.Builder(ctx).data(u).size(160, 90).crossfade(true).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(36.dp),
+                modifier = Modifier.fillMaxSize(),
             )
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x59000000), 1f to Color(0xB3000000))))
         }

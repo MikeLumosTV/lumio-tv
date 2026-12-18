@@ -562,7 +562,14 @@ object Repo {
         val now = System.currentTimeMillis()
         epgCache[key]?.let { (t, v) -> if (now - t < 5 * 60_000) return@withContext v }
         try {
-            val v = apis[sourceOf(channel.id)]?.shortEpg(rawId(channel.id), limit).orEmpty()
+            val api = apis[sourceOf(channel.id)]
+            val id = rawId(channel.id)
+            // Voor de TV-gids de hele dag ophalen; lukt dat niet, dan de korte gids met een groot aantal.
+            val v = if (limit > 8) {
+                runCatching { api?.fullEpg(id) }.getOrNull().orEmpty().ifEmpty { api?.shortEpg(id, limit).orEmpty() }
+            } else {
+                api?.shortEpg(id, limit).orEmpty()
+            }
             if (v.isNotEmpty()) epgCache[key] = now to v
             v
         } catch (e: CancellationException) {
@@ -586,6 +593,23 @@ object Repo {
     }
 
     /** Haalt TMDB-gegevens op voor een IPTV-titel (als er een sleutel is) en bewaart ze. */
+    /** Haalt oudere opgeslagen gegevens (zonder studio-logo's) één keer opnieuw op; scores blijven behouden. */
+    suspend fun upgradeMeta(movie: Boolean, rawName: String) {
+        if (tmdbKey.isBlank()) return
+        val key = metaKey(movie, rawName)
+        val cur = metas[key] ?: return
+        if (cur.studiosV || !upgrading.add(key)) return
+        try {
+            val c = TitleCleaner.clean(rawName)
+            val m = Tmdb.lookup(movie, c.title, c.year) ?: return
+            metas[key] = m.copy(imdbId = cur.imdbId ?: m.imdbId, imdb = cur.imdb ?: m.imdb, rt = cur.rt ?: m.rt)
+            persistMetaCache()
+        } finally {
+            upgrading.remove(key)
+        }
+    }
+    private val upgrading = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     suspend fun ensureMeta(movie: Boolean, rawName: String) {
         if (tmdbKey.isBlank()) return
         val key = metaKey(movie, rawName)

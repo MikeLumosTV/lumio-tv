@@ -98,7 +98,9 @@ fun FocusSurface(
 fun rememberMeta(movie: Boolean, name: String): Meta? {
     val key = remember(movie, name) { Repo.metaKey(movie, name) }
     LaunchedEffect(key, Repo.tmdbKey) { Repo.ensureMeta(movie, name) }
-    return Repo.metas[key]
+    // Alleen herschrijven als de gegevens van deze titel veranderen, niet bij elke nieuwe titel in de lijst.
+    val meta by remember(key) { androidx.compose.runtime.derivedStateOf { Repo.metas[key] } }
+    return meta
 }
 
 @Composable
@@ -131,7 +133,7 @@ fun PosterCard(
     // De poster waar je op staat wordt een breed kaartje met titellogo, zoals op Apple TV.
     var focused by remember { mutableStateOf(false) }
     val wide = false
-    val w by androidx.compose.animation.core.animateDpAsState(if (wide) 300.dp else 150.dp, androidx.compose.animation.core.tween(200), label = "posterWidth")
+    val w = 150.dp
     val label: String? = null
     Column(Modifier.width(w)) {
         FocusSurface(

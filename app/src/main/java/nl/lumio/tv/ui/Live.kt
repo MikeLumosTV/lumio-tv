@@ -113,7 +113,7 @@ private fun rememberNowSec(): Long {
 private fun rememberEpg(ch: Channel?): List<EpgItem>? {
     val epg by produceState<List<EpgItem>?>(null, ch?.id) {
         value = null
-        value = if (ch == null) emptyList() else Repo.epg(ch, 8).sortedBy { it.start }
+        value = if (ch == null) emptyList() else Repo.epg(ch, 48).sortedBy { it.start }
     }
     return epg
 }
@@ -488,7 +488,7 @@ private fun UpNextCard(upcoming: List<EpgItem>, now: Long, modifier: Modifier) {
 
 private val DP_PER_MIN: Dp = 5.3.dp
 private val LOGO_W = 238.dp
-private const val SPAN_MIN = 360
+private const val SPAN_MIN = 480
 private val CELL = Color(0x33FFFFFF)
 private val CELL_NOW = Color(0x40FFFFFF)
 
@@ -619,24 +619,39 @@ private fun GuideRow(
         Spacer(Modifier.width(6.dp))
         Box(Modifier.weight(1f).fillMaxHeight().horizontalScroll(hScroll)) {
             Box(Modifier.width(totalWidth).fillMaxHeight()) {
-                val items = epg.orEmpty().filter { it.end > startSec }
+                val items = epg.orEmpty().filter { it.end > startSec }.sortedBy { it.start }
+                val spanDp = totalWidth.value
+                var cursor = 0f
                 if (items.isEmpty()) {
-                    ProgramBlock(0.dp, DP_PER_MIN * 120, if (epg == null) "…" else "Live kijken", ch.label, 0f) { openChannel(ch) }
+                    ProgramBlock(0.dp, totalWidth - 3.dp, if (epg == null) "…" else "Geen gids beschikbaar", "Druk op OK om live te kijken", 0f) { openChannel(ch) }
                 } else {
                     items.forEach { p ->
                         val x0 = (((p.start - startSec).coerceAtLeast(0)) / 60f) * DP_PER_MIN.value
                         val x1 = (((p.end - startSec).coerceAtMost(SPAN_MIN * 60L)) / 60f) * DP_PER_MIN.value
-                        if (x1 - x0 > 20f) {
+                        val from = maxOf(x0, cursor)
+                        if (from - cursor > 40f) {
+                            ProgramBlock(cursor.dp, (from - cursor).dp - 3.dp, "Geen programma-informatie", "", 0f) { openChannel(ch) }
+                        }
+                        if (x1 - from > 20f) {
                             val isNow = p.start <= nowSec && p.end > nowSec
                             ProgramBlock(
-                                x = x0.dp,
-                                width = (x1 - x0).dp - 3.dp,
+                                x = from.dp,
+                                width = (x1 - from).dp - 3.dp,
                                 title = p.title.ifBlank { "Programma" },
                                 time = fmtTime(p.start) + " - " + fmtTime(p.end),
                                 progress = if (isNow) ((nowSec - p.start).toFloat() / (p.end - p.start).coerceAtLeast(1)).coerceIn(0f, 1f) else 0f,
                             ) { openChannel(ch) }
+                            cursor = x1
                         }
                     }
+                    if (spanDp - cursor > 40f) {
+                        ProgramBlock(cursor.dp, (spanDp - cursor).dp - 3.dp, "Geen programma-informatie", "", 0f) { openChannel(ch) }
+                    }
+                }
+                // Rode lijn op het huidige tijdstip.
+                val nowX = ((nowSec - startSec) / 60f) * DP_PER_MIN.value
+                if (nowX in 0f..spanDp) {
+                    Box(Modifier.offset(x = nowX.dp).width(2.dp).fillMaxHeight().background(Color(0xFFFF5252)))
                 }
             }
         }
@@ -661,7 +676,7 @@ private fun ProgramBlock(x: Dp, width: Dp, title: String, time: String, progress
         if (progress > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(CELL_NOW))
         Column(Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
             Text(title, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(time, fontSize = 14.sp, color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (time.isNotEmpty()) Text(time, fontSize = 14.sp, color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

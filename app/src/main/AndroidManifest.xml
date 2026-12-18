@@ -12,6 +12,7 @@
         android:required="false" />
 
     <application
+        android:name=".LumioApplication"
         android:allowBackup="true"
         android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"

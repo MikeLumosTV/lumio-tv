@@ -71,19 +71,39 @@ fun HomeScreen() {
             }
         }
     }
-    val spot = Nav.spotlight ?: first?.let { Spot(true, it.name, it.poster) }
+    // Even wachten tot je focus stilstaat; zo hoeft de achtergrond niet bij elke poster opnieuw te laden.
+    val target = Nav.spotlight ?: first?.let { Spot(true, it.name, it.poster) }
+    var spot by remember { mutableStateOf(target) }
+    LaunchedEffect(target) {
+        if (spot == null) spot = target else {
+            delay(280)
+            spot = target
+        }
+    }
     val rows = Repo.rowPrefs("home", rememberRowDefs("home"))
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     // Terwijl je naar een andere rij scrolt, wordt de achtergrond even wazig en zoomt zacht in.
-    val scrolling = listState.isScrollInProgress
+    // Alleen bij een andere rij (omlaag of omhoog), niet als je naar een andere film in dezelfde rij gaat.
+    var scrolling by remember { mutableStateOf(false) }
+    val firstRow = listState.firstVisibleItemIndex
+    var lastRow by remember { mutableIntStateOf(firstRow) }
+    LaunchedEffect(firstRow) {
+        if (firstRow != lastRow) {
+            lastRow = firstRow
+            scrolling = true
+            delay(700)
+            scrolling = false
+        }
+    }
     val blurR by androidx.compose.animation.core.animateDpAsState(if (scrolling) 24.dp else 0.dp, androidx.compose.animation.core.tween(380), label = "bgBlur")
     val zoom by androidx.compose.animation.core.animateFloatAsState(if (scrolling) 1.07f else 1f, androidx.compose.animation.core.tween(600), label = "bgZoom")
     Box(Modifier.fillMaxSize()) {
         // Schermvullende achtergrond met titelinfo; wisselt zacht mee met de poster waar je op staat.
-        if (spot != null) {
+        val shownSpot = spot
+        if (shownSpot != null) {
             androidx.compose.animation.Crossfade(
-                targetState = spot,
-                animationSpec = androidx.compose.animation.core.tween(1600),
+                targetState = shownSpot,
+                animationSpec = androidx.compose.animation.core.tween(700),
                 label = "spotlight",
             ) { sp -> SpotlightInfo(sp, blurR, zoom) }
         }
@@ -196,7 +216,7 @@ private fun SpotlightInfo(sp: Spot, blurRadius: androidx.compose.ui.unit.Dp = 0.
                 .blur(blurRadius, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
         ) {
             AsyncImage(
-                model = coil.request.ImageRequest.Builder(ctx).data(backdropUrl).allowHardware(false).crossfade(true).build(),
+                model = coil.request.ImageRequest.Builder(ctx).data(backdropUrl).size(960, 540).allowHardware(false).crossfade(true).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd,
@@ -216,7 +236,7 @@ private fun SpotlightInfo(sp: Spot, blurRadius: androidx.compose.ui.unit.Dp = 0.
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x55000000), 0.3f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to tint.copy(alpha = 0.7f), 1f to tint)))
         }
         Column(
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 352.dp).width(680.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 396.dp).width(680.dp),
             horizontalAlignment = Alignment.Start,
         ) {
             if (meta?.logo != null) {
