@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -44,7 +45,7 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import nl.lumio.tv.data.Repo
 
-/** Klein balkje rechtsboven: draaiend bolletje + percentage tijdens het bijwerken; verdwijnt vanzelf als het klaar is. */
+/** Status van het bijwerken. Staat in de menubalk op de plek van datum en "playlist actief" (zie TopBar) en vervangt die zolang er gewerkt wordt. */
 @Composable
 fun SyncBadge(modifier: Modifier = Modifier) {
     val text = Repo.syncText
@@ -56,86 +57,104 @@ fun SyncBadge(modifier: Modifier = Modifier) {
             Repo.syncDone = false
         }
     }
-    var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-    if (text != null) shown = text
-    AnimatedVisibility(
-        visible = text != null,
-        modifier = modifier,
-        enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { -it / 2 },
-        exit = fadeOut(tween(400)) + slideOutVertically(tween(400)) { -it / 2 },
-    ) {
-        val progress by animateFloatAsState(Repo.syncProgress, tween(350), label = "sync")
-        // Zelfde stijl als de menubalk: donkere pil, ronde voortgang links, naam en percentage rechts.
-        Row(
-            Modifier
-                .background(Color(0x59000000), RoundedCornerShape(26.dp))
-                .padding(start = 10.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                if (done) {
-                    Icon(Icons.Outlined.Check, contentDescription = null, tint = Color(0xFF34C759), modifier = Modifier.size(28.dp))
-                } else {
-                    Canvas(Modifier.size(30.dp)) {
-                        val w = 4.dp.toPx()
-                        val arcSize = Size(size.width - w, size.height - w)
-                        drawArc(Color(0x33FFFFFF), 0f, 360f, false, Offset(w / 2, w / 2), arcSize, style = Stroke(w))
-                        drawArc(Color.White, -90f, 360f * progress.coerceIn(0.03f, 1f), false, Offset(w / 2, w / 2), arcSize, style = Stroke(w, cap = StrokeCap.Round))
-                    }
+    // Tijdens het uitfaden is de status al leeg; onthoud daarom de laatste tekst en stand.
+    var shown by remember { androidx.compose.runtime.mutableStateOf("") }
+    var doneShown by remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (text != null) {
+        shown = text
+        doneShown = done
+    }
+    val progress by animateFloatAsState(Repo.syncProgress, tween(350), label = "sync")
+    val spin = rememberInfiniteTransition(label = "spin")
+    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(3000, easing = LinearEasing), RepeatMode.Restart), label = "angle")
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.End) {
+            Text(if (doneShown) "Bijgewerkt" else shown, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            if (!doneShown) Text(if (shown.contains("gids")) "Programmagegevens laden" else "Films, series en live-tv laden", fontSize = 14.sp, color = Color(0xFFC9CED1))
+        }
+        Box(Modifier.width(14.dp))
+        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+            if (doneShown) {
+                Icon(Icons.Outlined.Check, contentDescription = null, tint = Color(0xFF7FE0B0), modifier = Modifier.size(34.dp))
+            } else {
+                // Dunne ring met kleurverloop; de ring draait langzaam rond terwijl hij zich vult.
+                Canvas(Modifier.size(50.dp).rotate(angle)) {
+                    val w = 3.dp.toPx()
+                    val arcSize = Size(size.width - w, size.height - w)
+                    val tl = Offset(w / 2, w / 2)
+                    drawArc(Color(0x26FFFFFF), 0f, 360f, false, tl, arcSize, style = Stroke(w))
+                    val brush = androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color(0xFF7FE0B0), Color(0xFF5AA8FF), Color(0xFF7FE0B0)), center = Offset(size.width / 2, size.height / 2))
+                    drawArc(brush, -90f, 360f * progress.coerceIn(0.05f, 1f), false, tl, arcSize, style = Stroke(w, cap = StrokeCap.Round))
                 }
-            }
-            Box(Modifier.width(12.dp))
-            Text(
-                if (done) "Bijgewerkt" else shown,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (!done) {
-                Text(
-                    "${(progress * 100).toInt()}%",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFBFC6C9),
-                    modifier = Modifier.padding(start = 10.dp),
-                )
+                Text("${(progress * 100).toInt()}%", fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
 }
 
-/** Melding rechtsboven als de playlist bijna verloopt; verdwijnt na een paar seconden vanzelf. */
+/** Melding op de plek van de datum als de playlist bijna verloopt: dagenring en verloopdatum. Verdwijnt na 10 seconden vanzelf. */
 @Composable
-fun ExpiryBadge(modifier: Modifier = Modifier) {
+fun ExpiryStatus(modifier: Modifier = Modifier) {
     val text = Repo.expiryNotice
-    LaunchedEffect(text) {
-        if (text != null) {
-            delay(10_000)
-            Repo.expiryNotice = null
+    // Tijdens het uitfaden is de melding al leeg; onthoud daarom de laatste gegevens.
+    var shown by remember { androidx.compose.runtime.mutableStateOf("") }
+    var date by remember { androidx.compose.runtime.mutableStateOf("") }
+    var days by remember { androidx.compose.runtime.mutableStateOf(0) }
+    var urgent by remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (text != null) {
+        shown = text
+        date = Repo.expiryDate
+        days = Repo.expiryDays
+        urgent = Repo.expiryUrgent
+    }
+    val accent = if (urgent) Color(0xFFFF6B5E) else Color(0xFFFFC857)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.End) {
+            Text(shown, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 250.dp))
+            Text(date, fontSize = 13.sp, color = Color(0xFFC9CED1), maxLines = 1)
+        }
+        Box(Modifier.width(14.dp))
+        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(50.dp)) {
+                val w = 3.dp.toPx()
+                val arcSize = Size(size.width - w, size.height - w)
+                val tl = Offset(w / 2, w / 2)
+                drawArc(Color(0x33FFFFFF), 0f, 360f, false, tl, arcSize, style = Stroke(w))
+                drawArc(accent, -90f, 360f * (days / 30f).coerceIn(0.03f, 1f), false, tl, arcSize, style = Stroke(w, cap = StrokeCap.Round))
+            }
+            Text("$days", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         }
     }
-    var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-    if (text != null) shown = text
-    val accent = if (Repo.expiryUrgent) Color(0xFFFF6B5E) else Color(0xFFFFC857)
-    AnimatedVisibility(
-        visible = text != null,
-        modifier = modifier,
-        enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { -it / 2 },
-        exit = fadeOut(tween(400)) + slideOutVertically(tween(400)) { -it / 2 },
-    ) {
-        Row(
-            Modifier
-                .background(Color(0x59000000), RoundedCornerShape(26.dp))
-                .padding(start = 10.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(34.dp).background(accent.copy(alpha = 0.22f), androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+}
+
+/** Melding over het abonnement van de Lumio-app zelf: alleen tekst, op de plek van de datum. Verdwijnt na 10 seconden. */
+@Composable
+fun AppAccountStatus(modifier: Modifier = Modifier) {
+    val text = Repo.appExpiryNotice
+    var shown by remember { androidx.compose.runtime.mutableStateOf("") }
+    var date by remember { androidx.compose.runtime.mutableStateOf("") }
+    var days by remember { androidx.compose.runtime.mutableStateOf(0) }
+    if (text != null) {
+        shown = text
+        date = Repo.appExpiryDate
+        days = Repo.appExpiryDays
+    }
+    val accent = if (days <= 3) Color(0xFFFF6B5E) else Color(0xFFFFC857)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.End) {
+            Text(shown, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 250.dp))
+            Text(date, fontSize = 13.sp, color = Color(0xFFC9CED1), maxLines = 1)
+        }
+        Box(Modifier.width(14.dp))
+        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(50.dp)) {
+                val w = 3.dp.toPx()
+                val arcSize = Size(size.width - w, size.height - w)
+                val tl = Offset(w / 2, w / 2)
+                drawArc(Color(0x33FFFFFF), 0f, 360f, false, tl, arcSize, style = Stroke(w))
+                drawArc(accent, -90f, 360f * (days / 30f).coerceIn(0.03f, 1f), false, tl, arcSize, style = Stroke(w, cap = StrokeCap.Round))
             }
-            Box(Modifier.width(12.dp))
-            androidx.compose.foundation.layout.Column {
-                Text(shown, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                Text(Repo.expiryDate, fontSize = 14.sp, color = Color(0xFF9AA3A9))
-            }
+            Text("$days", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

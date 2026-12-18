@@ -247,6 +247,7 @@ private fun WatchCard(w: WatchItem) {
         title = meta?.title ?: w.title,
         subtitle = subtitle,
         progress = w.positionMs.toFloat() / w.durationMs,
+        logo = meta?.logo,
     ) {
         val movie = if (w.key.startsWith("movie:")) Repo.catalog.movies.firstOrNull { "movie:${it.id}" == w.key } else null
         if (movie != null && !Repo.sbool("src_continue", true)) {

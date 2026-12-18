@@ -27,12 +27,16 @@ data class Meta(
     val imdbId: String? = null,
     val imdb: Double? = null,
     val rt: Int? = null,
+    val metascore: Int? = null,
+    val rated: String? = null,
     val cast: List<CastMember> = emptyList(),
     val studios: List<Pair<String, String?>> = emptyList(),
     val episodes: Int? = null,
     /** true als de studio-logo's al zijn opgehaald (oudere opgeslagen gegevens hebben die nog niet). */
     val studiosV: Boolean = false,
 )
+
+data class OmdbScores(val imdb: Double?, val rt: Int?, val metascore: Int?, val rated: String)
 
 data class CastMember(val name: String, val role: String, val photo: String?)
 
@@ -47,6 +51,7 @@ fun Meta.toJson(): JSONObject = JSONObject()
     .put("year", year ?: JSONObject.NULL).put("genres", JSONArray(genres))
     .put("runtime", runtime ?: JSONObject.NULL).put("seasons", seasons ?: JSONObject.NULL).put("episodes", episodes ?: JSONObject.NULL).put("studiosV", studiosV)
     .put("imdbId", imdbId ?: JSONObject.NULL).put("imdb", imdb ?: JSONObject.NULL).put("rt", rt ?: JSONObject.NULL)
+    .put("metascore", metascore ?: JSONObject.NULL).put("rated", rated ?: JSONObject.NULL)
     .put("cast", JSONArray().also { arr -> cast.forEach { arr.put(JSONArray().put(it.name).put(it.role).put(it.photo ?: "")) } })
     .put("studios", JSONArray().also { arr -> studios.forEach { arr.put(JSONArray().put(it.first).put(it.second ?: "")) } })
     .put("info", JSONArray().also { arr -> info.forEach { arr.put(JSONArray().put(it.first).put(it.second)) } })
@@ -70,6 +75,8 @@ fun metaFromJson(o: JSONObject): Meta {
         imdbId = o.s("imdbId"),
         imdb = if (o.isNull("imdb")) null else o.optDouble("imdb"),
         rt = if (o.isNull("rt")) null else o.optInt("rt"),
+        metascore = if (o.isNull("metascore")) null else o.optInt("metascore"),
+        rated = o.s("rated"),
         cast = o.optJSONArray("cast")?.let { a -> List(a.length()) { i -> a.getJSONArray(i).let { CastMember(it.optString(0), it.optString(1), it.optString(2).ifBlank { null }) } } }.orEmpty(),
         studios = o.optJSONArray("studios")?.let { a -> List(a.length()) { i -> a.getJSONArray(i).let { it.optString(0) to it.optString(1).ifBlank { null } } } }.orEmpty(),
         info = o.optJSONArray("info")?.let { a -> List(a.length()) { i -> a.getJSONArray(i).let { it.optString(0) to it.optString(1) } } }.orEmpty(),
@@ -223,7 +230,7 @@ object Tmdb {
     }
 
     /** IMDb-cijfer en Rotten Tomatoes-percentage via OMDb (optionele gratis sleutel). */
-    suspend fun scores(imdbId: String, omdbKey: String): Pair<Double?, Int?>? = withContext(Dispatchers.IO) {
+    suspend fun scores(imdbId: String, omdbKey: String): OmdbScores? = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder().url("https://www.omdbapi.com/?i=$imdbId&apikey=${enc(omdbKey.trim())}")
                 .header("User-Agent", USER_AGENT).build()
@@ -239,7 +246,9 @@ object Tmdb {
                 val r = arr.getJSONObject(i)
                 if (r.optString("Source") == "Rotten Tomatoes") rt = r.optString("Value").removeSuffix("%").toIntOrNull()
             }
-            imdb to rt
+            val ms = o.optString("Metascore").toIntOrNull()
+            val rated = o.optString("Rated").takeIf { it.isNotBlank() && it != "N/A" && it != "Not Rated" && it != "Unrated" } ?: "-"
+            OmdbScores(imdb, rt, ms, rated)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

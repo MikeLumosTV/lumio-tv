@@ -52,10 +52,24 @@ fun LumioTheme(content: @Composable () -> Unit) {
             ),
         ) {
             // Tekst zonder eigen kleur is anders zwart op de donkere achtergrond.
+            // Staan quicksand_regular/medium/bold (ttf) in res/font, dan gebruikt de hele app dat lettertype; anders het standaardlettertype.
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val family = androidx.compose.runtime.remember {
+                fun f(name: String, w: androidx.compose.ui.text.font.FontWeight): androidx.compose.ui.text.font.Font? =
+                    ctx.resources.getIdentifier(name, "font", ctx.packageName).takeIf { it != 0 }?.let { androidx.compose.ui.text.font.Font(it, w) }
+                listOfNotNull(
+                    f("quicksand_regular", androidx.compose.ui.text.font.FontWeight.Normal),
+                    f("quicksand_medium", androidx.compose.ui.text.font.FontWeight.Medium),
+                    f("quicksand_bold", androidx.compose.ui.text.font.FontWeight.Bold),
+                ).takeIf { it.isNotEmpty() }?.let { androidx.compose.ui.text.font.FontFamily(it) }
+            }
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.tv.material3.LocalContentColor provides Color.White,
-                content = content,
-            )
+            ) {
+                if (family != null) {
+                    androidx.tv.material3.ProvideTextStyle(androidx.compose.ui.text.TextStyle(fontFamily = family)) { content() }
+                } else content()
+            }
         }
     }
 }

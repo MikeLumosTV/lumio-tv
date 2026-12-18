@@ -81,13 +81,13 @@ fun PosterWall(posters: List<String>, modifier: Modifier = Modifier, tilt: Float
                 },
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            repeat(cols) { col -> WallColumn(posters, col, Modifier.weight(1f), corner) }
+            repeat(cols) { col -> WallColumn(posters, col, Modifier.weight(1f).padding(top = if (col % 2 == 1 && fade) 30.dp else 0.dp), corner) }
         }
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
-                    if (fade) Brush.verticalGradient(0f to Color(0x40000000), 0.45f to Color(0x80000000), 0.72f to Color(0xE6101214), 1f to Color(0xFF101214))
+                    if (fade) Brush.verticalGradient(0f to Color(0x1A000000), 0.45f to Color(0x4D000000), 0.7f to Color(0xE617141A), 1f to Color(0xFF17141A))
                     else Brush.verticalGradient(0f to Color(0xA6000000), 0.5f to Color(0x80000000), 1f to Color(0xE6000000)),
                 ),
         )
@@ -133,42 +133,39 @@ fun WelcomeScreen() {
     LaunchedEffect(Unit) { Repo.loadWall() }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Color(0xFF101214))) {
-        PosterWall(Repo.wallPosters, tilt = 0f, zoom = 1.04f, cols = 6, corner = 22, fade = true)
-        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Welkom bij Lumio", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+    Box(Modifier.fillMaxSize().background(Color(0xFF17141A))) {
+        PosterWall(Repo.wallPosters, tilt = 0f, zoom = 1.04f, cols = 6, corner = 16, fade = true)
+        // Zachte gloed onderin: oranje rechts van het midden, blauw helemaal rechts.
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 230.dp).size(340.dp, 240.dp).background(Brush.radialGradient(listOf(Color(0x8CE16E28), Color.Transparent))))
+        Box(Modifier.align(Alignment.BottomEnd).size(320.dp, 260.dp).background(Brush.radialGradient(listOf(Color(0x734664D2), Color.Transparent))))
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Welkom bij Lumio", fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Al je live-tv, films en series op één plek.",
-                fontSize = 21.sp,
+                "Een nieuwe manier om je eigen\nplaylists te bekijken.",
+                fontSize = 18.sp,
                 color = Color(0xFFE3E9E3),
-                modifier = Modifier.padding(top = 6.dp),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
             )
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(28.dp))
             FocusSurface(
                 onClick = { Nav.addingPlaylist = true },
-                modifier = Modifier.width(360.dp).focusRequester(focus),
+                modifier = Modifier.width(331.dp).focusRequester(focus),
                 shape = RoundedCornerShape(30.dp),
                 container = Color.White,
                 focusedContainer = Color.White,
                 focusedContent = Color.Black,
                 focusedScale = 1.05f,
             ) {
-                Text("Playlist toevoegen", color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp))
+                Text("Playlist toevoegen", color = Color.Black, fontSize = 19.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp))
             }
-            Text(
-                "Lumio bevat zelf geen zenders of content. Voeg je eigen playlist toe.",
-                fontSize = 15.sp,
-                color = MutedText,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 16.dp),
-            )
         }
         Text(
-            "Titels, posters en scores komen van TMDB. Deze app wordt niet gesteund of gecertificeerd door TMDB.",
-            fontSize = 12.sp,
+            "Posters en gegevens komen van TMDB. Deze app wordt niet gesteund of gecertificeerd door TMDB.",
+            fontSize = 11.sp,
             color = MutedText,
             textAlign = TextAlign.Center,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp, start = 64.dp, end = 64.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp, start = 64.dp, end = 64.dp),
         )
     }
 }

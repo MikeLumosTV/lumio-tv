@@ -52,6 +52,7 @@ object Repo {
     var expiryNotice by mutableStateOf<String?>(null)
     var expiryDate by mutableStateOf("")
     var expiryUrgent by mutableStateOf(false)
+    var expiryDays by mutableStateOf(0)
     private var expiryShown = false
 
     /** Toont (één keer per start) een melding als de playlist bijna verloopt. */
@@ -65,7 +66,8 @@ object Repo {
         if (days > limit) return
         expiryShown = true
         expiryUrgent = days <= 3
-        val who = if (sources.size > 1) "Playlist ${sourceName(sid)}" else "Je playlist"
+        expiryDays = days.coerceAtLeast(0L).toInt()
+        val who = if (sources.size > 1) sourceName(sid) else "Playlist"
         expiryDate = "Verloopt op " + java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale("nl", "NL")).format(java.util.Date(ms))
         expiryNotice = when {
             ms < System.currentTimeMillis() -> "$who is verlopen"
@@ -73,6 +75,37 @@ object Repo {
             days == 1L -> "$who verloopt morgen"
             else -> "$who verloopt over $days dagen"
         }
+    }
+
+    /** Tekst voor onder het merk op het instellingenscherm, of null als de playlist geen einddatum heeft. */
+    fun subscriptionText(): String? {
+        val exp = sources.mapNotNull { accounts[it.id]?.expiresAt }.minOrNull() ?: return null
+        val ms = exp * 1000
+        val days = Math.floorDiv(ms - System.currentTimeMillis(), 86_400_000L)
+        return when {
+            ms < System.currentTimeMillis() -> "Abonnement verlopen"
+            days <= 0L -> "Abonnement verloopt vandaag"
+            days == 1L -> "Abonnement actief · nog 1 dag"
+            else -> "Abonnement actief · nog $days dagen"
+        }
+    }
+
+    // Melding over het abonnement van de Lumio-app zelf (voorlopig alleen te testen via Instellingen › Meldingen).
+    var appExpiryNotice by mutableStateOf<String?>(null)
+    var appExpiryDate by mutableStateOf("")
+    var appExpiryDays by mutableStateOf(0)
+
+    fun showAppExpiryTest(v: String) {
+        val d = v.toIntOrNull()
+        if (d == null) {
+            appExpiryNotice = null
+            return
+        }
+        val ms = System.currentTimeMillis() + d * 86_400_000L
+        appExpiryDate = "Verloopt op " + java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale("nl", "NL")).format(java.util.Date(ms)) 
+        appExpiryDays = d
+        appExpiryNotice = null // opnieuw zetten zodat de melding ook verschijnt als dezelfde keuze nog eens gekozen wordt
+        appExpiryNotice = if (d == 1) "Lumio-abonnement verloopt morgen" else "Lumio-abonnement: nog $d dagen"
     }
 
     var syncText by mutableStateOf<String?>(null)
@@ -97,7 +130,7 @@ object Repo {
     /** Haalt de TV-gids van de eerste zenders opnieuw op, met voortgang. */
     suspend fun refreshEpg() {
         if (apis.isEmpty()) return
-        syncStart("TV-gids bijwerken")
+        syncStart("TV-gids wordt bijgewerkt")
         try {
             epgCache.clear()
             epgFailed.clear()
@@ -484,9 +517,9 @@ object Repo {
         val key = metaKey(movie, rawName)
         val m = metas[key] ?: return
         val id = m.imdbId ?: return
-        if (m.imdb != null || !scoreDone.add(key)) return
+        if (m.rated != null || !scoreDone.add(key)) return
         val s = Tmdb.scores(id, omdbKey) ?: return
-        metas[key] = m.copy(imdb = s.first, rt = s.second)
+        metas[key] = m.copy(imdb = s.imdb, rt = s.rt, metascore = s.metascore, rated = s.rated)
         persistMetaCache()
     }
 
@@ -495,7 +528,7 @@ object Repo {
         if (list.isEmpty()) return
         loading = true
         error = null
-        syncStart("Playlist bijwerken")
+        syncStart("Playlist wordt bijgewerkt")
         val total = list.size * 6f
         val done = java.util.concurrent.atomic.AtomicInteger(0)
         val tick = { syncProgress = 0.1f + 0.9f * done.incrementAndGet() / total }
@@ -579,7 +612,10 @@ object Repo {
             syncFinish(error == null)
         }
         sput("last_content", System.currentTimeMillis().toString())
-        if (error == null) checkExpiry()
+        if (error == null) {
+            checkExpiry()
+            sget("lic_test", "off").let { if (it != "off") showAppExpiryTest(it) }
+        }
         loadTrending()
     }
 

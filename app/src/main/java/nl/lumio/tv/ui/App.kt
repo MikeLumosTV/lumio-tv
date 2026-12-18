@@ -16,7 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.ui.input.key.Key
@@ -93,7 +93,7 @@ fun LumioApp() {
 
     Box(Modifier.fillMaxSize()) {
         // Op Live TV hoort geen filmachtergrond: daar staat een eigen kleurvlak.
-        Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D)))
+        Box(Modifier.fillMaxSize().background(if (Repo.profilePicked && Nav.stack.isEmpty() && (Nav.tab == NavTab.Live || Nav.tab == NavTab.Settings)) Color(0xFF585B7C) else Color(0xFF1B1B1D)))
         if (Nav.addingPlaylist) {
             AddPlaylistFlow { Nav.addingPlaylist = false }
             return@Box
@@ -141,14 +141,6 @@ fun LumioApp() {
                             }
                         }
                         TopBar(searchActive = false, modifier = Modifier.align(Alignment.TopCenter))
-                        androidx.compose.foundation.layout.Column(
-                            Modifier.align(Alignment.TopEnd).padding(top = 96.dp, end = 72.dp),
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            SyncBadge()
-                            ExpiryBadge()
-                        }
                         if (Repo.error != null && Nav.tab != NavTab.Settings) {
                             Text(
                                 Repo.error.orEmpty(),
@@ -169,7 +161,7 @@ private data class NavEntry(val tab: NavTab?, val icon: ImageVector, val label: 
 
 private val START = NavEntry(NavTab.Start, Icons.Outlined.Home, "Start")
 private val SEARCH = NavEntry(null, Icons.Outlined.Search, null)
-private val SETTINGS = NavEntry(NavTab.Settings, Icons.Outlined.Settings, null)
+private val SETTINGS = NavEntry(NavTab.Settings, Icons.Outlined.Build, null)
 private val OPTIONAL = mapOf(
     "live" to NavEntry(NavTab.Live, Icons.Outlined.Tv, "Live TV"),
     "series" to NavEntry(NavTab.Series, Icons.Outlined.VideoLibrary, "Series"),
@@ -204,13 +196,35 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
         }
         Column(Modifier.align(Alignment.CenterStart).padding(start = 132.dp)) {
             val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-            Text(if (hour < 12) "Goedemorgen," else if (hour < 18) "Goedemiddag," else "Goedenavond,", fontSize = 15.sp, color = Color(0xFFC9CED1))
-            Text(prof?.name.orEmpty(), fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(if (hour < 12) "Goedemorgen," else if (hour < 18) "Goedemiddag," else "Goedenavond,", fontSize = 17.sp, color = Color(0xFFC9CED1))
+            Text(prof?.name.orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
-        Column(Modifier.align(Alignment.CenterEnd).padding(end = 72.dp), horizontalAlignment = Alignment.End) {
+        // Rechtsboven: datum en "playlist actief", of tijdens het bijwerken de voortgang. Ze wisselen met een zachte overgang.
+        val topMode = if (Repo.syncText != null) 1 else if (Repo.expiryNotice != null) 2 else if (Repo.appExpiryNotice != null) 3 else 0
+        // De verloopmeldingen blijven 8 seconden staan en gaan dan vanzelf weg; daarna komt de datum terug.
+        LaunchedEffect(topMode) {
+            when (topMode) {
+                2 -> { delay(8_000); Repo.expiryNotice = null }
+                3 -> { delay(8_000); Repo.appExpiryNotice = null }
+            }
+        }
+        androidx.compose.animation.AnimatedContent(
+            targetState = topMode,
+            transitionSpec = {
+                (androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(380)) { it / 2 } +
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300, delayMillis = 120))) togetherWith
+                    (androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(320)) { -it / 2 } +
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)))
+            },
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 72.dp),
+            label = "topRight"
+        ) { mode ->
+          if (mode == 1) SyncBadge() else if (mode == 2) ExpiryStatus() else if (mode == 3) AppAccountStatus() else
+        Column(horizontalAlignment = Alignment.End) {
             val date = remember { java.text.SimpleDateFormat("EEEE d MMM", java.util.Locale("nl", "NL")).format(java.util.Date()).replaceFirstChar { it.uppercase() } }
             Text(date, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             if (Repo.sources.isNotEmpty()) Text("${Repo.sources.size} playlist${if (Repo.sources.size == 1) "" else "s"} actief", fontSize = 14.sp, color = Color(0xFFC9CED1))
+        }
         }
         Row(
             Modifier

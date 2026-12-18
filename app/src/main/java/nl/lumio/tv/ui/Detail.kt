@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.SentimentVerySatisfied
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -319,22 +324,21 @@ fun MovieDetailScreen(movie: Movie) {
     // Eerste scherm: achtergrond met logo, knoppen en info onderaan. Naar beneden scrollen toont cast en meer.
     Box(Modifier.fillMaxSize()) {
         BlurredBackdrop(meta?.backdrop ?: movie.poster, scrolled)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF21B1B1D), 0.5f to Color(0xB31B1B1D), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF2262A38), 0.5f to Color(0xB3262A38), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
                 Box(Modifier.fillParentMaxHeight().fillMaxWidth()) {
-                    Column(Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 130.dp).width(760.dp)) {
-                        Text(title, fontSize = 46.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        (meta?.year ?: cleaned.year)?.let { Text(it, fontSize = 21.sp, color = Color(0xFFAAB0B4), modifier = Modifier.padding(top = 8.dp)) }
+                    Column(Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 72.dp).width(780.dp)) {
+                        Text(title, fontSize = 42.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val yearLine = listOfNotNull(
+                            meta?.year ?: cleaned.year,
+                            meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" },
+                            meta?.seasons?.let { if (it == 1) "1 seizoen" else "$it seizoenen" },
+                        ).joinToString("  ·  ")
+                        if (yearLine.isNotEmpty()) Text(yearLine, fontSize = 20.sp, color = Color(0xFFAAB0B4), modifier = Modifier.padding(top = 8.dp))
                         Overview(overview) { showMore = true }
-                        InfoColumns(
-                            listOf(
-                                "Genre" to meta?.genres?.firstOrNull().orEmpty(),
-                                "Bron" to Repo.catName(Repo.catalog.movieCategories.firstOrNull { it.id == movie.categoryId }?.name),
-                                "Duur" to (meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" }.orEmpty()),
-                            ),
-                        )
+                        InfoGrid(meta?.genres?.firstOrNull(), meta)
                         Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (movie.id.startsWith("tmdb:")) {
                                 Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
@@ -359,21 +363,12 @@ fun MovieDetailScreen(movie: Movie) {
                                 }
                             }
                         }
+                        ScoresRow(meta)
                         if (resume != null) {
                             Box(Modifier.padding(top = 10.dp).width(200.dp).height(4.dp).background(Color(0x55FFFFFF), RoundedCornerShape(2.dp))) {
                                 Box(Modifier.fillMaxHeight().fillMaxWidth(resume.positionMs.toFloat() / resume.durationMs).background(Color.White, RoundedCornerShape(2.dp)))
                             }
                         }
-                        if (director != null) Text("Regisseur: $director", fontSize = 19.sp, modifier = Modifier.padding(top = 34.dp, start = 0.dp))
-                        Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ScoreBadge("IMDb", meta?.imdb, Color(0xFFF5C518))
-                            ScoreBadge("RT", meta?.rt?.toDouble(), Color(0xFFFA320A), percent = true)
-                            ScoreBadge("TMDB", meta?.rating?.takeIf { it > 0 }, Color(0xFF5AB0E0))
-                        }
-                        val l1 = listOfNotNull(meta?.genres?.take(2)?.joinToString(", ")?.ifBlank { null }, meta?.year ?: cleaned.year).joinToString("  •  ")
-                        if (l1.isNotEmpty()) Text(l1, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp, start = 0.dp))
-                        val l2 = listOfNotNull(meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" }, country, lang?.take(2)?.uppercase()).joinToString("  •  ")
-                        if (l2.isNotEmpty()) Text(l2, fontSize = 18.sp, color = Color(0xFFD6DDD6), modifier = Modifier.padding(top = 4.dp, start = 0.dp))
                     }
                 }
             }
@@ -587,22 +582,21 @@ fun ShowDetailScreen(show: Show) {
 
     Box(Modifier.fillMaxSize()) {
         BlurredBackdrop(meta?.backdrop ?: show.cover, scrolled)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF21B1B1D), 0.5f to Color(0xB31B1B1D), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF2262A38), 0.5f to Color(0xB3262A38), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
                 Box(Modifier.fillParentMaxHeight().fillMaxWidth()) {
-                    Column(Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 130.dp).width(760.dp)) {
-                        Text(title, fontSize = 46.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        (meta?.year ?: cleaned.year)?.let { Text(it, fontSize = 21.sp, color = Color(0xFFAAB0B4), modifier = Modifier.padding(top = 8.dp)) }
+                    Column(Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 72.dp).width(780.dp)) {
+                        Text(title, fontSize = 42.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val yearLine = listOfNotNull(
+                            meta?.year ?: cleaned.year,
+                            meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" },
+                            meta?.seasons?.let { if (it == 1) "1 seizoen" else "$it seizoenen" },
+                        ).joinToString("  ·  ")
+                        if (yearLine.isNotEmpty()) Text(yearLine, fontSize = 20.sp, color = Color(0xFFAAB0B4), modifier = Modifier.padding(top = 8.dp))
                         Overview(overview) { showMore = true }
-                        InfoColumns(
-                            listOf(
-                                "Genre" to meta?.genres?.firstOrNull().orEmpty(),
-                                "Bron" to Repo.catName(Repo.catalog.showCategories.firstOrNull { it.id == show.categoryId }?.name),
-                                "Seizoenen" to (meta?.seasons?.toString().orEmpty()),
-                            ),
-                        )
+                        InfoGrid(meta?.genres?.firstOrNull(), meta)
                         val eps = episodes
                         val firstEp = eps?.firstOrNull()
                         val resumeEp = resume?.let { r -> eps?.firstOrNull { "ep:${it.id}" == r.key } }
@@ -626,21 +620,12 @@ fun ShowDetailScreen(show: Show) {
                                 }
                             }
                         }
+                        ScoresRow(meta)
                         if (resume != null && resumeEp != null) {
                             Box(Modifier.padding(top = 10.dp).width(200.dp).height(4.dp).background(Color(0x55FFFFFF), RoundedCornerShape(2.dp))) {
                                 Box(Modifier.fillMaxHeight().fillMaxWidth(resume.positionMs.toFloat() / resume.durationMs).background(Color.White, RoundedCornerShape(2.dp)))
                             }
                         }
-                        if (creator != null) Text("Regisseur: $creator", fontSize = 19.sp, modifier = Modifier.padding(top = 34.dp, start = 0.dp))
-                        Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ScoreBadge("IMDb", meta?.imdb, Color(0xFFF5C518))
-                            ScoreBadge("RT", meta?.rt?.toDouble(), Color(0xFFFA320A), percent = true)
-                            ScoreBadge("TMDB", meta?.rating?.takeIf { it > 0 }, Color(0xFF5AB0E0))
-                        }
-                        val l1 = listOfNotNull(meta?.genres?.take(2)?.joinToString(", ")?.ifBlank { null }, meta?.year ?: cleaned.year).joinToString("  •  ")
-                        if (l1.isNotEmpty()) Text(l1, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp, start = 0.dp))
-                        val l2 = listOfNotNull(meta?.seasons?.let { if (it == 1) "1 seizoen" else "$it seizoenen" }, country, lang?.take(2)?.uppercase()).joinToString("  •  ")
-                        if (l2.isNotEmpty()) Text(l2, fontSize = 18.sp, color = Color(0xFFD6DDD6), modifier = Modifier.padding(top = 4.dp, start = 0.dp))
                     }
                 }
             }
@@ -771,6 +756,123 @@ private fun ActionPill(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 private fun FavButton(key: String) {
     val fav = key in Repo.favorites
     ActionPill(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favoriet", fav) { Repo.toggleFav(key) }
+}
+
+/** Scores met een logo ervoor. Staat er een bestand score_imdb, score_rt of score_tmdb (png) in res/drawable, dan wordt dat getoond; anders een eigen pictogram. */
+@Composable
+private fun ScoreLogo(name: String, fallback: @Composable () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val id = remember(name) { ctx.resources.getIdentifier(name, "drawable", ctx.packageName) }
+    if (id != 0) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id),
+            contentDescription = name,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.height(46.dp),
+        )
+    } else fallback()
+}
+
+@Composable
+private fun ImdbMark() = ScoreLogo("score_imdb") {
+    Box(Modifier.size(46.dp).background(Color(0xFFF5C518), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+        Text("IMDb", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun TomatoMark() = ScoreLogo("score_rt") {
+    androidx.compose.foundation.Canvas(Modifier.size(46.dp)) {
+        drawCircle(Color(0xFFFA320A), radius = size.minDimension * 0.44f, center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.58f))
+        drawRect(Color(0xFF2E9B3A), topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.38f, size.height * 0.04f), size = androidx.compose.ui.geometry.Size(size.width * 0.24f, size.height * 0.22f))
+    }
+}
+
+@Composable
+private fun TmdbMark() = ScoreLogo("score_tmdb") {
+    Box(Modifier.size(46.dp).background(Color(0xFF01B4E4), androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+        Text("TMDB", color = Color(0xFF0D253F), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+    }
+}
+
+private fun genreIcon(g: String): androidx.compose.ui.graphics.vector.ImageVector {
+    val k = g.lowercase()
+    return when {
+        k.contains("actie") || k.contains("action") -> Icons.Filled.LocalFireDepartment
+        k.contains("komedie") || k.contains("comedy") -> Icons.Filled.SentimentVerySatisfied
+        k.contains("romant") || k.contains("drama") -> Icons.Filled.Favorite
+        else -> Icons.Filled.Movie
+    }
+}
+
+/** Eén kolom zoals op de voorbeeldpagina: grijs label, pictogram in het midden, waarde eronder. */
+@Composable
+private fun InfoCell(label: String, value: String, icon: @Composable () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 90.dp)) {
+        Text(label, fontSize = 17.sp, color = Color(0xFFAAB0B4))
+        Box(Modifier.padding(vertical = 8.dp).height(34.dp), contentAlignment = Alignment.Center) { icon() }
+        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
+    }
+}
+
+private fun ratedLabel(r: String): String = when (r.uppercase()) {
+    "TV-MA", "R", "NC-17" -> "Volwassenen"
+    "TV-14", "PG-13" -> "Tieners"
+    "TV-PG", "PG" -> "Ouderlijk toezicht"
+    "TV-G", "G" -> "Alle leeftijden"
+    "TV-Y", "TV-Y7" -> "Kinderen"
+    else -> ""
+}
+
+@Composable
+private fun InfoGrid(genre: String?, meta: nl.lumio.tv.data.Meta?) {
+    val rated = meta?.rated?.takeIf { it != "-" && it.isNotBlank() }
+    Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(34.dp), verticalAlignment = Alignment.Top) {
+        if (!genre.isNullOrBlank()) InfoCell("Genre", genre) { Icon(genreIcon(genre), contentDescription = null, tint = Color(0xFFF59A23), modifier = Modifier.size(30.dp)) }
+        if (rated != null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 110.dp)) {
+                Text("Leeftijd", fontSize = 17.sp, color = Color(0xFFAAB0B4))
+                Text(rated, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                val d = ratedLabel(rated)
+                if (d.isNotEmpty()) Text(d, fontSize = 17.sp, color = Color(0xFFAAB0B4))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetaMark() = Box(
+    Modifier.size(46.dp).background(Color(0xFF111111), androidx.compose.foundation.shape.CircleShape)
+        .border(4.dp, Color(0xFFF5C518), androidx.compose.foundation.shape.CircleShape),
+    contentAlignment = Alignment.Center,
+) { Text("m", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp) }
+
+@Composable
+private fun ScoreItem(icon: @Composable () -> Unit, value: String, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        icon()
+        Column {
+            Text(value, fontSize = 28.sp, fontWeight = FontWeight.Medium)
+            Text(label, fontSize = 14.sp, color = Color(0xFFD2D5E0))
+        }
+    }
+}
+
+/** Rij SCORES: Rotten Tomatoes, Metascore, IMDb en TMDB, alleen de scores die bekend zijn. */
+@Composable
+private fun ScoresRow(meta: nl.lumio.tv.data.Meta?) {
+    val imdb = meta?.imdb?.takeIf { it > 0 }
+    val rt = meta?.rt?.takeIf { it > 0 }
+    val ms = meta?.metascore?.takeIf { it > 0 }
+    val tm = meta?.rating?.takeIf { it > 0 }
+    if (imdb == null && rt == null && ms == null && tm == null) return
+    Text("SCORES", fontSize = 16.sp, letterSpacing = 1.sp, color = Color(0xFFD3D6E0), modifier = Modifier.padding(top = 26.dp, bottom = 10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (rt != null) ScoreItem({ TomatoMark() }, "$rt%", "Tomatometer")
+        if (ms != null) ScoreItem({ MetaMark() }, "$ms", "Metascore")
+        if (imdb != null) ScoreItem({ ImdbMark() }, String.format(java.util.Locale.US, "%.1f", imdb), "IMDb")
+        if (tm != null) ScoreItem({ TmdbMark() }, String.format(java.util.Locale.US, "%.1f", tm), "TMDB")
+    }
 }
 
 /** Kolommen zoals Genre, Bron en Duur boven de knoppen. */

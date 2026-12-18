@@ -235,6 +235,7 @@ fun LandscapeCard(
     title: String,
     subtitle: String?,
     progress: Float? = null,
+    logo: String? = null,
     onClick: () -> Unit,
 ) {
     FocusSurface(
@@ -249,8 +250,18 @@ fun LandscapeCard(
             modifier = Modifier.fillMaxSize(),
         )
         Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xE6000000))))
+        // Titellogo links boven op de kaart; zonder logo staat de titel als tekst.
+        if (logo != null) {
+            AsyncImage(
+                model = logo,
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.CenterStart,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 22.dp, top = 30.dp).width(180.dp).height(64.dp),
+            )
+        }
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+            if (logo == null) Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 19.sp, fontWeight = FontWeight.Medium)
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
                 if (progress != null) {

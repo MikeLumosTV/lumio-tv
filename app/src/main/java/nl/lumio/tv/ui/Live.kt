@@ -291,7 +291,7 @@ private fun Sidebar(folders: List<FolderDef>, currentKey: String, focus: FocusRe
                 Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (f.key == "recent") Icons.Outlined.History else Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(24.dp))
                     Text(
-                        f.title.uppercase(),
+                        f.title,
                         fontSize = 20.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -357,19 +357,19 @@ private fun ChannelRow(ch: Channel, selected: Boolean, now: Long, modifier: Modi
             .height(72.dp)
             .onFocusChanged { if (it.hasFocus) onFocus() }
             .onPreviewKeyEvent { leftOpensSidebar(it) },
-        shape = RoundedCornerShape(36.dp),
+        shape = RoundedCornerShape(16.dp),
         container = if (selected) Color(0x4DFFFFFF) else Color(0x26FFFFFF),
         focusedContainer = Color(0x66FFFFFF),
         focusedScale = 1.02f,
     ) {
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(64.dp, 48.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(76.dp, 52.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) {
                 if (ch.logo != null) {
-                    AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(4.dp))
                 }
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(ch.label.uppercase(), fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ch.label, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     current?.title ?: if (epg == null) "" else "Live",
                     fontSize = 15.sp,
@@ -401,7 +401,7 @@ private fun RightPanel(ch: Channel, preview: Boolean, compact: Boolean, now: Lon
         modifier.fillMaxHeight().then(if (compact) Modifier.widthIn(max = 460.dp) else Modifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PreviewBox(ch, preview, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        PreviewBox(ch, preview, Modifier.width(400.dp).aspectRatio(16f / 9f))
         if (compact) {
             InfoCard(ch, current, epg == null, now, 3, Modifier.fillMaxWidth().weight(1f))
             UpNextCard(upcoming, now, Modifier.fillMaxWidth().weight(1f))
@@ -416,7 +416,7 @@ private fun RightPanel(ch: Channel, preview: Boolean, compact: Boolean, now: Lon
 
 @Composable
 private fun PreviewBox(ch: Channel, playing: Boolean, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xFF0C0F0D))) {
+    Box(modifier.clip(RoundedCornerShape(20.dp)).background(Color(0x40000000))) {
         if (playing) {
             LivePreview(ch, Modifier.fillMaxSize())
         } else {
@@ -487,10 +487,11 @@ private fun UpNextCard(upcoming: List<EpgItem>, now: Long, modifier: Modifier) {
 // ---- Weergave 2: TV-gids -------------------------------------------------------------------------
 
 private val DP_PER_MIN: Dp = 5.3.dp
-private val LOGO_W = 238.dp
+private val LOGO_W = 96.dp
 private const val SPAN_MIN = 480
-private val CELL = Color(0x33FFFFFF)
-private val CELL_NOW = Color(0x40FFFFFF)
+private val CELL = Color(0x22FFFFFF)
+private val CELL_FOCUS = Color(0x47FFFFFF)
+private val CELL_NOW = Color(0x1AFFFFFF)
 
 private val DateFmt = java.text.SimpleDateFormat("EEE d MMM", java.util.Locale("nl", "NL"))
 
@@ -533,7 +534,7 @@ private fun GuideMode(
                     }
                 }
                 Spacer(Modifier.width(24.dp))
-                PreviewBox(shown, selected != null, Modifier.width(300.dp).aspectRatio(16f / 9f))
+                PreviewBox(shown, selected != null, Modifier.width(280.dp).aspectRatio(16f / 9f))
             }
         }
         if (folder.channels.isEmpty()) {
@@ -558,7 +559,7 @@ private fun GuideMode(
             state = state,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             itemsIndexed(folder.channels, key = { _, ch -> ch.id }) { i, ch ->
                 GuideRow(
@@ -591,29 +592,27 @@ private fun GuideRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(76.dp)
             .onFocusChanged { if (it.hasFocus) onFocus() },
     ) {
         FocusSurface(
             onClick = { openChannel(ch) },
             modifier = logoModifier
-                .size(LOGO_W, 54.dp)
+                .size(LOGO_W, 76.dp)
                 .onPreviewKeyEvent { leftOpensSidebar(it) },
             shape = RoundedCornerShape(14.dp),
             container = CELL,
-            focusedContainer = Color.White,
-            focusedContent = Color.Black,
+            focusedContainer = CELL_FOCUS,
+            focusedContent = Color.White,
             focusedScale = 1f,
-            showBorder = false,
+            showBorder = true,
         ) {
-            Row(Modifier.fillMaxSize().padding(start = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                    if (selected) androidx.tv.material3.Icon(Icons.Filled.PlayArrow, contentDescription = "Speelt nu", modifier = Modifier.size(22.dp))
+            Box(Modifier.fillMaxSize().padding(10.dp), contentAlignment = Alignment.Center) {
+                if (ch.logo != null) {
+                    AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                } else {
+                    Text(ch.label, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
-                Box(Modifier.padding(start = 6.dp).size(46.dp, 34.dp), contentAlignment = Alignment.Center) {
-                    if (ch.logo != null) AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                }
-                Text(ch.label.uppercase(), fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
             }
         }
         Spacer(Modifier.width(6.dp))
@@ -664,18 +663,18 @@ private fun ProgramBlock(x: Dp, width: Dp, title: String, time: String, progress
         onClick = onClick,
         modifier = Modifier
             .offset(x = x)
-            .size(width, 54.dp),
+            .size(width, 76.dp),
         shape = RoundedCornerShape(14.dp),
         container = CELL,
-        focusedContainer = Color.White,
-        focusedContent = Color.Black,
+        focusedContainer = CELL_FOCUS,
+        focusedContent = Color.White,
         focusedScale = 1f,
-        showBorder = false,
+        showBorder = true,
     ) {
         // Het deel dat al gespeeld is, is iets lichter (zoals in de gids van NowSeen).
         if (progress > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(CELL_NOW))
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
-            Text(title, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (time.isNotEmpty()) Text(time, fontSize = 14.sp, color = LocalContentColor.current.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

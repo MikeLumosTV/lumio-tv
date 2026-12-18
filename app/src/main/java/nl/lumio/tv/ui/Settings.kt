@@ -5,6 +5,8 @@ import androidx.tv.material3.LocalContentColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.background
@@ -104,29 +106,41 @@ fun SettingsScreen() {
     val cur = page ?: "connections"
     BackHandler(enabled = page != null) { Nav.settingsPage = Parents[page] }
     val back = { Nav.settingsPage = Parents[page] }
-    // Tv-indeling: links de categorieën, rechts de inhoud van de gekozen categorie.
-    Row(Modifier.fillMaxSize().padding(top = 96.dp, start = 64.dp)) {
-        SettingsRail(topOf(cur))
-        Box(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp)) {
-            when (cur) {
-                "connections" -> ConnectionsPage(back)
-                "add" -> AddAccountPage(back)
-                "xtream" -> ConnectionScreen(initialType = "xtream", inPane = true, onConnected = { Nav.settingsPage = "connections" }) { back() }
-                "m3u" -> ConnectionScreen(initialType = "m3u", inPane = true, onConnected = { Nav.settingsPage = "connections" }) { back() }
-                "edit" -> ConnectionScreen(inPane = true, onConnected = { Nav.settingsPage = "account" }) { back() }
-                "account" -> AccountPage(back)
-                "account_info" -> AccountInfoPage(back)
-                "epg_sources" -> EpgSourcesPage(back)
-                "themes" -> ThemesPage(back)
-                "content" -> ContentPage(back)
-                "storage" -> StoragePage(back)
-                "player" -> PlayerSettingsPage(back)
-                "subtitles" -> SubtitlesPage(back)
-                "sync" -> SyncPage(back)
-                "notifications" -> NotificationsPage(back)
-                "about" -> AboutPage(back)
-                "appearance" -> AppearancePage(back)
+    // Hoofdscherm: links het merk met versie, rechts de lijst met rubrieken. Een rubriek opent over de volle breedte.
+    if (page == null) {
+        Row(Modifier.fillMaxSize().padding(top = 96.dp, start = 64.dp, end = 64.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Text("Lumio", fontSize = 88.sp, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp)
+                Text(
+                    Repo.subscriptionText()?.let { "$it ✨" } ?: "Al je live-tv, films en series op één plek",
+                    fontSize = 17.sp,
+                    modifier = Modifier.padding(top = 12.dp).background(Color(0x1AFFFFFF), RoundedCornerShape(16.dp)).padding(horizontal = 20.dp, vertical = 5.dp),
+                )
+                Text("Versie ${nl.lumio.tv.BuildConfig.VERSION_NAME}", fontSize = 16.sp, color = Color(0xFF8E9498), modifier = Modifier.padding(top = 14.dp))
             }
+            SettingsHub(Modifier.width(560.dp))
+        }
+        return
+    }
+    Box(Modifier.fillMaxSize().padding(top = 96.dp, start = 64.dp, end = 64.dp)) {
+        when (cur) {
+            "connections" -> ConnectionsPage(back)
+            "add" -> AddAccountPage(back)
+            "xtream" -> ConnectionScreen(initialType = "xtream", inPane = true, onConnected = { Nav.settingsPage = "connections" }) { back() }
+            "m3u" -> ConnectionScreen(initialType = "m3u", inPane = true, onConnected = { Nav.settingsPage = "connections" }) { back() }
+            "edit" -> ConnectionScreen(inPane = true, onConnected = { Nav.settingsPage = "account" }) { back() }
+            "account" -> AccountPage(back)
+            "account_info" -> AccountInfoPage(back)
+            "epg_sources" -> EpgSourcesPage(back)
+            "themes" -> ThemesPage(back)
+            "content" -> ContentPage(back)
+            "storage" -> StoragePage(back)
+            "player" -> PlayerSettingsPage(back)
+            "subtitles" -> SubtitlesPage(back)
+            "sync" -> SyncPage(back)
+            "notifications" -> NotificationsPage(back)
+            "about" -> AboutPage(back)
+            "appearance" -> AppearancePage(back)
         }
     }
 }
@@ -141,7 +155,7 @@ private fun topOf(p: String) = TopOfPage[p] ?: p
 private class RailItem(val page: String?, val icon: ImageVector, val label: String, val value: String? = null)
 
 @Composable
-private fun SettingsRail(current: String) {
+private fun SettingsHub(modifier: Modifier) {
     val groups = listOf(
         "MEDIA" to listOf(
             RailItem("connections", Icons.Outlined.Link, "Verbindingen"),
@@ -154,44 +168,40 @@ private fun SettingsRail(current: String) {
             RailItem("sync", Icons.Outlined.Sync, "Synchronisatie"),
         ),
         "PERSONALISATIE" to listOf(
-            RailItem(null, Icons.Outlined.Group, "Profielen", Repo.activeProfile?.name),
+            RailItem(null, Icons.Outlined.Group, "Profielen wisselen", Repo.activeProfile?.name),
             RailItem("appearance", Icons.Outlined.AutoFixHigh, "Uiterlijk"),
             RailItem("notifications", Icons.Outlined.Notifications, "Meldingen"),
         ),
-        null to listOf(RailItem("about", Icons.Outlined.Info, "Over")),
+        "OVER" to listOf(RailItem("about", Icons.Outlined.Info, "Over Lumio TV")),
     )
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     Column(
-        Modifier
-            .width(340.dp)
+        modifier
             .fillMaxHeight()
             .focusRequester(Nav.contentFocus)
             .focusGroup()
             .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Instellingen", fontSize = 34.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, bottom = 14.dp))
-        groups.forEach { (title, items) ->
-            if (title != null) {
-                Text(title, fontSize = 14.sp, letterSpacing = 2.sp, color = Color(0xFF9AA3A9), fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp))
-            }
-            items.forEach { it ->
-                val selected = it.page != null && it.page == current
+        groups.forEachIndexed { gi, (title, items) ->
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFFB8BCC0), modifier = Modifier.padding(start = 8.dp, top = if (gi == 0) 0.dp else 14.dp, bottom = 2.dp))
+            items.forEachIndexed { ii, it ->
                 FocusSurface(
                     onClick = { if (it.page == null) Repo.profilePicked = false else Nav.settingsPage = it.page },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp)
-                        .onFocusChanged { f -> if (f.hasFocus && it.page != null && it.page != current) Nav.settingsPage = it.page },
-                    shape = RoundedCornerShape(16.dp),
-                    container = if (selected) Color(0x33FFFFFF) else Color.Transparent,
-                    focusedContainer = Color.White,
+                    modifier = Modifier.fillMaxWidth().then(if (gi == 0 && ii == 0) Modifier.focusRequester(first) else Modifier),
+                    shape = RoundedCornerShape(14.dp),
+                    container = Color(0x26FFFFFF),
+                    focusedContainer = Color(0xF2FFFFFF),
                     focusedContent = Color.Black,
                     focusedScale = 1.02f,
                     showBorder = false,
                 ) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(it.icon, contentDescription = null, modifier = Modifier.size(26.dp))
-                        Text(it.label, fontSize = 21.sp, modifier = Modifier.padding(start = 14.dp).weight(1f))
-                        if (it.value != null) Text(it.value, fontSize = 16.sp, color = LocalContentColor.current.copy(alpha = 0.55f))
+                    Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(it.icon, contentDescription = null, modifier = Modifier.size(24.dp))
+                        Text(it.label, fontSize = 20.sp, modifier = Modifier.padding(start = 14.dp).weight(1f))
+                        if (it.value != null) Text(it.value, fontSize = 16.sp, color = LocalContentColor.current.copy(alpha = 0.55f), modifier = Modifier.padding(end = 10.dp))
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = null, modifier = Modifier.size(22.dp))
                     }
                 }
             }
@@ -508,6 +518,12 @@ private fun NotificationsPage(back: () -> Unit) {
             sToggle("Inhoud vernieuwd", "n_refresh", true),
             sToggle("Playlist bijna verlopen", "n_expiry", true, sub = "Toont bij het opstarten een melding rechtsboven."),
             sPick("Waarschuwen vanaf", "n_expiry_days", "7", listOf("3" to "3 dagen", "7" to "7 dagen", "14" to "14 dagen")),
+            SPick(
+                "Testmelding Lumio-abonnement", null,
+                listOf("off" to "Uit", "7" to "Over 7 dagen", "3" to "Over 3 dagen", "1" to "Morgen"),
+                { Repo.sget("lic_test", "off") },
+                { Repo.sput("lic_test", it); Repo.showAppExpiryTest(it) },
+            ),
         ))),
     )
 }
