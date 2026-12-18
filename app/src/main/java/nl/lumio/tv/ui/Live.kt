@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
@@ -614,7 +615,7 @@ private fun GuideRow(
         ) {
             Row(Modifier.fillMaxSize().padding(start = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                    if (selected) androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.Filled.PlayArrow, contentDescription = "Speelt nu", modifier = Modifier.size(22.dp))
+                    if (selected) androidx.tv.material3.Icon(Icons.Filled.PlayArrow, contentDescription = "Speelt nu", modifier = Modifier.size(22.dp))
                 }
                 Box(Modifier.padding(start = 6.dp).size(46.dp, 34.dp), contentAlignment = Alignment.Center) {
                     if (ch.logo != null) AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
