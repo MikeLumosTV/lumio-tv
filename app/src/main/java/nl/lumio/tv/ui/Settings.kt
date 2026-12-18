@@ -219,9 +219,6 @@ private fun ConnectionsPage(back: () -> Unit) {
             SSection("NETWERK", listOf(
                 SNav(Icons.Outlined.Public, "Proxy", sub = "Uit", value = "Binnenkort") {},
             )),
-            SSection("OPNEMEN", listOf(
-                SNav(Icons.Outlined.RadioButtonChecked, "Opnameserver", sub = "Uit", value = "Binnenkort") {},
-            )),
             SSection(null, listOf(
                 SNav(Icons.Outlined.Delete, if (confirm) "Weet je het zeker? Druk nogmaals" else "Alles verwijderen", danger = true, chevron = false) {
                     if (confirm) { Repo.clearSource(); Nav.settingsPage = null } else confirm = true
@@ -485,7 +482,7 @@ private fun AppearancePage(back: () -> Unit) {
                 SNav(Icons.Outlined.ViewList, "Eigen rijen met widgets", value = "Binnenkort") {},
             )),
             SSection("POSTERWEERGAVE", listOf(
-                sToggle("Titel onder poster tonen", "po_title", true),
+                sToggle("Titel onder poster tonen", "po_title", false),
                 sToggle("Bekeken-vinkje tonen", "po_check", true),
                 sPick("Score", "po_score", "none", listOf("none" to "Geen", "tmdb" to "TMDB", "imdb" to "IMDb")),
             ), footer = "Geldt voor alle film- en serieposters. De scores op de detailpagina blijven altijd zichtbaar."),

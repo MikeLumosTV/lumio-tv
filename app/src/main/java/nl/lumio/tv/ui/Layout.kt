@@ -34,6 +34,13 @@ import nl.lumio.tv.data.Repo
 import nl.lumio.tv.data.RowDef
 import nl.lumio.tv.data.RowPref
 
+/** Naam van een eigen categorie op Start; genres krijgen "· Films" of "· Series" erachter. */
+fun homeLabel(movie: Boolean, id: String): String {
+    val spec = (if (movie) nl.lumio.tv.data.Collections.movies else nl.lumio.tv.data.Collections.shows).firstOrNull { it.id == id }
+    val label = spec?.label ?: id
+    return if (id.startsWith("g")) label + if (movie) " · Films" else " · Series" else label
+}
+
 /** Alle rijen die een scherm kan tonen. `screen` is "home", "films" of "series". */
 fun rowDefs(screen: String): List<RowDef> = when (screen) {
     "home" -> listOf(
@@ -42,7 +49,8 @@ fun rowDefs(screen: String): List<RowDef> = when (screen) {
         RowDef("trendingMovies", "Trending Films"),
         RowDef("recentMovies", "Recent toegevoegd · Films"),
         RowDef("recentShows", "Recent toegevoegd · Series"),
-    )
+    ) + nl.lumio.tv.data.Collections.movies.filter { it.id in Repo.movieCols }.map { RowDef("mcol:${it.id}", homeLabel(true, it.id)) } +
+        nl.lumio.tv.data.Collections.shows.filter { it.id in Repo.showCols }.map { RowDef("scol:${it.id}", homeLabel(false, it.id)) }
     "menu" -> listOf(
         RowDef("live", "Live TV"),
         RowDef("series", "Series"),

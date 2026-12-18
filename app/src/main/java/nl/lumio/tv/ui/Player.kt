@@ -265,62 +265,80 @@ fun PlayerScreen(item: PlayItem) {
         )
 
         if (visible || menu != null) {
+            // Zachte verlopen boven en onder, zodat tekst leesbaar blijft op elk beeld.
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(0f to Color(0x66000000), 0.25f to Color.Transparent, 0.6f to Color.Transparent, 1f to Color(0xE6000000))),
+                    .background(Brush.verticalGradient(0f to Color(0x99000000), 0.22f to Color.Transparent, 0.55f to Color.Transparent, 1f to Color(0xF2000000))),
             )
-            Text(
-                clockFmt.format(Date()),
-                fontSize = 16.sp,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 48.dp),
-            )
-
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 48.dp, vertical = 40.dp)) {
-                if (item.subtitle.isNotBlank()) {
-                    Text(item.subtitle, fontSize = 15.sp, color = Color(0xFFDDDDDD))
+            Row(
+                Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 64.dp, end = 64.dp, top = 40.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.title, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (item.subtitle.isNotBlank()) {
+                        Text(item.subtitle, fontSize = 20.sp, color = Color(0xFFD0D0D0), modifier = Modifier.padding(top = 2.dp))
+                    }
                 }
+                Text(clockFmt.format(Date()), fontSize = 28.sp, fontWeight = FontWeight.Medium)
+            }
+
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, end = 64.dp, bottom = 48.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.title, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
+                    if (item.isLive) {
+                        Text(
+                            "LIVE",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.background(Color(0xFFE53935), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 3.dp),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                    }
                     chips.forEach { c ->
                         Text(
                             c,
-                            fontSize = 12.sp,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
                             modifier = Modifier
-                                .padding(start = 8.dp)
-                                .background(Color(0x40FFFFFF), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                .padding(end = 8.dp)
+                                .background(Color(0x33FFFFFF), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    PlayerIcon(Icons.Outlined.Subtitles, "Ondertitels") { menu = "subs"; poke() }
-                    PlayerIcon(Icons.Outlined.GraphicEq, "Audio") { menu = "audio"; poke() }
-                    PlayerIcon(Icons.Outlined.MoreHoriz, "Info") { menu = "info"; poke() }
-                }
-
-                if (item.isLive) {
-                    Text("LIVE", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF5252), modifier = Modifier.padding(top = 14.dp))
-                } else {
-                    val f = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
-                    Box(
-                        Modifier
-                            .padding(top = 14.dp)
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0x55FFFFFF)),
+                    Row(
+                        Modifier.background(Color(0x40000000), RoundedCornerShape(28.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.fillMaxWidth(f).fillMaxSize().background(Color.White))
+                        PlayerIcon(Icons.Outlined.Subtitles, "Ondertitels") { menu = "subs"; poke() }
+                        PlayerIcon(Icons.Outlined.GraphicEq, "Audio") { menu = "audio"; poke() }
+                        PlayerIcon(Icons.Outlined.MoreHoriz, "Info") { menu = "info"; poke() }
                     }
-                    Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        Row(Modifier.align(BiasAlignment(2f * f - 1f, 0f)), verticalAlignment = Alignment.CenterVertically) {
-                            Text(fmtTime(pos), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            if (!playing) {
-                                Icon(Icons.Outlined.Pause, contentDescription = "Gepauzeerd", modifier = Modifier.padding(start = 4.dp).size(16.dp))
-                            }
+                }
+                if (!item.isLive) {
+                    val f = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
+                    Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(fmtTime(pos), fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(84.dp))
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0x40FFFFFF)),
+                        ) {
+                            Box(Modifier.fillMaxWidth(f).fillMaxSize().background(Color.White))
                         }
-                        Text("-" + fmtTime(dur - pos), fontSize = 14.sp, color = Color(0xFFDDDDDD), modifier = Modifier.align(Alignment.CenterEnd))
+                        Text("-" + fmtTime((dur - pos).coerceAtLeast(0)), fontSize = 20.sp, color = Color(0xFFD0D0D0), textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(96.dp))
                     }
+                }
+            }
+            if (!playing && menu == null) {
+                Box(
+                    Modifier.align(Alignment.Center).size(96.dp).background(Color(0x66000000), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Pause, contentDescription = "Gepauzeerd", modifier = Modifier.size(52.dp))
                 }
             }
         }
@@ -392,7 +410,7 @@ fun PlayerScreen(item: PlayItem) {
 private fun PlayerIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
-        modifier = Modifier.padding(start = 6.dp).size(36.dp),
+        modifier = Modifier.padding(horizontal = 3.dp).size(46.dp),
         shape = CircleShape,
         container = Color.Transparent,
         focusedContainer = Color.White,
@@ -400,7 +418,7 @@ private fun PlayerIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, la
         focusedScale = 1.1f,
         showBorder = false,
     ) {
-        Icon(icon, contentDescription = label, modifier = Modifier.align(Alignment.Center).size(20.dp))
+        Icon(icon, contentDescription = label, modifier = Modifier.align(Alignment.Center).size(26.dp))
     }
 }
 

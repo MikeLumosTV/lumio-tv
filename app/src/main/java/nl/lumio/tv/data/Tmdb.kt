@@ -279,6 +279,25 @@ object Tmdb {
         out
     }
 
+    /** YouTube-sleutel van de trailer, of null. */
+    suspend fun trailerKey(movie: Boolean, id: Int): String? = withContext(Dispatchers.IO) {
+        try {
+            val arr = get((if (movie) "movie" else "tv") + "/$id/videos", "&include_video_language=nl,en").optJSONArray("results") ?: return@withContext null
+            var best: String? = null
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (o.optString("site") != "YouTube") continue
+                if (o.optString("type") == "Trailer") return@withContext o.optString("key")
+                if (best == null && o.optString("type") == "Teaser") best = o.optString("key")
+            }
+            best
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** Een TMDB-lijst (populair, top, een genre…) met een aantal pagina's. */
     suspend fun list(movie: Boolean, path: String, query: String, pages: Int): List<Trend> = withContext(Dispatchers.IO) {
         val out = mutableListOf<Trend>()

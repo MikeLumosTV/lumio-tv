@@ -84,7 +84,7 @@ fun HomeScreen() {
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .height(410.dp)
+                .height(360.dp)
                 .focusRequester(Nav.contentFocus)
                 .focusGroup(),
             contentPadding = PaddingValues(bottom = 32.dp),
@@ -95,23 +95,45 @@ fun HomeScreen() {
                     ContentRow("Verder kijken", Repo.continueWatching.toList()) { w -> WatchCard(w) }
                 }
                 "trendingShows" -> if (Repo.trendingShows.isNotEmpty()) {
-                    ContentRow("Trending Series", Repo.trendingShows.withIndex().toList(), chevron = true) { (i, s) ->
+                    ContentRow("Trending Series", Repo.trendingShows.withIndex().toList(), chevron = true, onMore = { Nav.open(Overlay.Collection("Trending Series", Repo.trendingShows)) }) { (i, s) ->
                         ShowPoster(s, rank = i + 1) { Nav.open(Overlay.ShowDetail(s)) }
                     }
                 }
                 "trendingMovies" -> if (Repo.trendingMovies.isNotEmpty()) {
-                    ContentRow("Trending Films", Repo.trendingMovies.withIndex().toList(), chevron = true) { (i, m) ->
+                    ContentRow("Trending Films", Repo.trendingMovies.withIndex().toList(), chevron = true, onMore = { Nav.open(Overlay.Collection("Trending Films", Repo.trendingMovies)) }) { (i, m) ->
                         MoviePoster(m, rank = i + 1) { Nav.open(Overlay.MovieDetail(m)) }
                     }
                 }
                 "recentMovies" -> if (c.movies.isNotEmpty()) {
-                    ContentRow("Recent toegevoegd · Films", Repo.moviesUnique.take(30), chevron = true) { m ->
-                        MoviePoster(m) { Nav.open(Overlay.MovieDetail(m)) }
+                    ContentRow("Recent toegevoegd · Films", Repo.moviesUnique.take(30), chevron = true, onMore = { Nav.open(Overlay.Collection("Recent toegevoegd · Films", Repo.moviesUnique.take(300))) }) { m ->
+                        MoviePoster(m, badge = "Nieuw toegevoegd") { Nav.open(Overlay.MovieDetail(m)) }
                     }
                 }
                 "recentShows" -> if (c.shows.isNotEmpty()) {
-                    ContentRow("Recent toegevoegd · Series", Repo.showsUnique.take(30), chevron = true) { s ->
-                        ShowPoster(s) { Nav.open(Overlay.ShowDetail(s)) }
+                    ContentRow("Recent toegevoegd · Series", Repo.showsUnique.take(30), chevron = true, onMore = { Nav.open(Overlay.Collection("Recent toegevoegd · Series", Repo.showsUnique.take(300))) }) { s ->
+                        ShowPoster(s, badge = "Nieuw toegevoegd") { Nav.open(Overlay.ShowDetail(s)) }
+                    }
+                }
+                else -> {
+                    val noMissing = !Repo.sbool("show_missing", false)
+                    if (p.id.startsWith("mcol:")) {
+                        val id = p.id.removePrefix("mcol:")
+                        val list = Repo.movieCols[id]?.filter { !(noMissing && it.id.startsWith("tmdb:")) }
+                        if (!list.isNullOrEmpty()) {
+                            val label = homeLabel(true, id)
+                            ContentRow(label, list, chevron = true, onMore = { Nav.open(Overlay.Collection(label, list)) }) { m ->
+                                MoviePoster(m) { Nav.open(Overlay.MovieDetail(m)) }
+                            }
+                        }
+                    } else if (p.id.startsWith("scol:")) {
+                        val id = p.id.removePrefix("scol:")
+                        val list = Repo.showCols[id]?.filter { !(noMissing && it.id.startsWith("tmdb:")) }
+                        if (!list.isNullOrEmpty()) {
+                            val label = homeLabel(false, id)
+                            ContentRow(label, list, chevron = true, onMore = { Nav.open(Overlay.Collection(label, list)) }) { sh ->
+                                ShowPoster(sh) { Nav.open(Overlay.ShowDetail(sh)) }
+                            }
+                        }
                     }
                 }
             }
@@ -152,8 +174,8 @@ private fun SpotlightInfo(sp: Spot) {
         if (sp.movie) "Film" else "Serie",
         meta?.genres?.take(2)?.joinToString(", ")?.ifBlank { null },
         year,
-        meta?.runtime?.let { "$it min" },
-    ).joinToString(" · ")
+        meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m".replace("0 u, ", "") },
+    ).joinToString("  •  ")
     val backdropUrl = meta?.backdrop ?: sp.fallback
     LaunchedEffect(backdropUrl) { if (backdropUrl != null) Repo.ambient = backdropUrl }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -177,10 +199,10 @@ private fun SpotlightInfo(sp: Spot) {
             },
             modifier = Modifier.fillMaxSize(),
         )
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE6000000), 0.5f to Color(0x80000000), 0.85f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.35f to Color.Transparent, 0.6f to tint.copy(alpha = 0.7f), 0.8f to tint)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9000000), 0.45f to Color(0x80000000), 0.8f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x55000000), 0.3f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to tint.copy(alpha = 0.7f), 1f to tint)))
         Column(
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 100.dp).width(640.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 84.dp).width(580.dp),
             horizontalAlignment = Alignment.Start,
         ) {
             if (meta?.logo != null) {
@@ -189,26 +211,30 @@ private fun SpotlightInfo(sp: Spot) {
                     contentDescription = title,
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.CenterStart,
-                    modifier = Modifier.height(84.dp).width(340.dp),
+                    modifier = Modifier.height(92.dp).width(340.dp),
                 )
             } else {
-                Text(title, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, fontSize = 46.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            if (metaLine.isNotEmpty()) Text(metaLine, fontSize = 20.sp, color = Color(0xFFE3E9E3), modifier = Modifier.padding(top = 8.dp))
-            if (meta != null && meta.rating > 0) {
-                Row(
-                    modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x1FFFFFFF)).padding(horizontal = 10.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("TMDB", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color(0xFF5AB0E0))
-                    Spacer(Modifier.width(8.dp))
-                    Text(formatRating(meta.rating), fontSize = 17.sp)
-                }
+            if (metaLine.isNotEmpty()) Text(metaLine, fontSize = 16.sp, color = Color(0xFFE3E9E3), modifier = Modifier.padding(top = 12.dp))
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (meta?.imdb != null && meta.imdb > 0) ScoreChip("IMDb", formatRating(meta.imdb), Color(0xFFF5C518))
+                if (meta?.rt != null && meta.rt > 0) ScoreChip("RT", "${meta.rt}%", Color(0xFFFA320A))
+                if (meta != null && meta.rating > 0) ScoreChip("TMDB", formatRating(meta.rating), Color(0xFF5AB0E0))
             }
             val overview = meta?.overview.orEmpty()
             if (overview.isNotEmpty()) {
-                Text(overview, fontSize = 21.sp, color = Color(0xFFD3DAD3), maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start, modifier = Modifier.padding(top = 8.dp))
+                Text(overview, fontSize = 17.sp, lineHeight = 24.sp, color = Color(0xFFE0E6E0), maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start, modifier = Modifier.padding(top = 10.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun ScoreChip(label: String, value: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color)
+        Spacer(Modifier.width(6.dp))
+        Text(value, fontSize = 16.sp)
     }
 }

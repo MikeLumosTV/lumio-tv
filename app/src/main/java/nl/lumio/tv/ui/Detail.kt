@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -74,10 +75,11 @@ private fun Backdrop(url: String?) {
             Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.horizontalGradient(
-                        0f to Color(0xCC0A0F0B),
-                        0.55f to Color(0x660A0F0B),
-                        1f to Color(0x1A0A0F0B),
+                    Brush.verticalGradient(
+                        0f to Color(0x33000000),
+                        0.4f to Color.Transparent,
+                        0.65f to Color(0x66000000),
+                        1f to Color(0xE6000000),
                     ),
                 ),
         )
@@ -99,11 +101,40 @@ private fun TitleBlock(meta: Meta?, title: String, detailLine: String) {
     } else {
         Text(title, fontSize = 52.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(700.dp))
     }
-    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         ScoreBadge("IMDb", meta?.imdb, Color(0xFFF5C518))
         ScoreBadge("TMDB", meta?.rating?.takeIf { it > 0 }, Color(0xFF5AB0E0))
         ScoreBadge("RT", meta?.rt?.toDouble(), Color(0xFFFA320A), percent = true)
         if (detailLine.isNotEmpty()) Text(detailLine, fontSize = 20.sp)
+    }
+}
+
+@Composable
+private fun DetailTab(label: String, active: Boolean, onClick: () -> Unit) {
+    FocusSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        container = Color.Transparent,
+        focusedContainer = Color(0x33FFFFFF),
+        focusedScale = 1.04f,
+        showBorder = false,
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Text(label, fontSize = 24.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = if (active) Color.White else MutedText)
+            Box(Modifier.padding(top = 2.dp).height(3.dp).fillMaxWidth().background(if (active) Color.White else Color.Transparent, RoundedCornerShape(2.dp)))
+        }
+    }
+}
+
+@Composable
+private fun SimilarRow(movies: List<Movie>, shows: List<Show>) {
+    LazyRow(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 64.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        items(movies) { m -> MoviePoster(m) { Nav.open(Overlay.MovieDetail(m)) } }
+        items(shows) { sh -> ShowPoster(sh) { Nav.open(Overlay.ShowDetail(sh)) } }
     }
 }
 
@@ -157,7 +188,7 @@ private fun Overview(text: String, onMore: () -> Unit) {
         maxLines = 3,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .padding(top = 14.dp)
+            .padding(top = 18.dp)
             .width(720.dp),
     )
     if (text.length > 170) {
@@ -241,82 +272,133 @@ fun MovieDetailScreen(movie: Movie) {
 
     var tab by remember { mutableStateOf("cast") }
     val cast = meta?.cast.orEmpty()
+    val similar by androidx.compose.runtime.produceState<List<Movie>>(emptyList(), meta?.tmdbId) {
+        val id = meta?.tmdbId
+        value = if (id == null) emptyList() else Tmdb.list(true, "movie/$id/recommendations", "", 1)
+            .mapNotNull { Repo.movieTitleIdx[TitleCleaner.norm(it.title)] ?: Repo.movieTitleIdx[TitleCleaner.norm(it.original)] }
+            .filter { it.id != movie.id }.distinctBy { it.id }.take(20)
+    }
+    val trailer by androidx.compose.runtime.produceState<String?>(null, meta?.tmdbId) {
+        val id = meta?.tmdbId
+        value = if (id == null) null else Tmdb.trailerKey(true, id)
+    }
     val tabs = buildList {
-        if (cast.isNotEmpty()) add("cast" to "Cast")
+        if (cast.isNotEmpty()) add("cast" to "Maker en cast")
+        if (similar.isNotEmpty()) add("similar" to "Vergelijkbare titels")
         if (info.isNotEmpty()) add("info" to "Informatie")
     }
     val activeTab = if (tabs.any { it.first == tab }) tab else tabs.firstOrNull()?.first
+    val director = info.firstOrNull { it.first == "Regisseur" }?.second
+    val country = info.firstOrNull { it.first == "Productielanden" }?.second?.substringBefore(",")
+    val lang = info.firstOrNull { it.first == "Oorspronkelijke taal" }?.second
+    val studios = info.firstOrNull { it.first == "Uitgever" }?.second?.split(",")?.map { it.trim() }.orEmpty()
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scrolled = state.firstVisibleItemIndex > 0
+    val dim by androidx.compose.animation.core.animateFloatAsState(if (scrolled) 0.66f else 0f, androidx.compose.animation.core.tween(300), label = "dim")
 
-    // Zelfde opbouw als de seriepagina: boven titel, beschrijving en knop; onderaan een plank met Cast en Informatie.
+    // Eerste scherm: achtergrond met logo, knoppen en info onderaan. Naar beneden scrollen toont cast en meer.
     Box(Modifier.fillMaxSize()) {
         Backdrop(meta?.backdrop ?: movie.poster)
-        Column(Modifier.fillMaxSize()) {
-            Column(Modifier.padding(start = 48.dp, top = 36.dp)) {
-                TitleBlock(meta, title, line)
-                Overview(overview) { showMore = true }
-                Spacer(Modifier.height(14.dp))
-                if (movie.id.startsWith("tmdb:")) {
-                    Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
-                } else PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else "Afspelen") {
-                    playMovie(resume?.positionMs ?: 0L)
-                }
-                if (resume != null) {
-                    Box(
-                        Modifier
-                            .padding(top = 6.dp, start = 12.dp)
-                            .width(190.dp)
-                            .height(4.dp)
-                            .background(Color(0x55FFFFFF), RoundedCornerShape(2.dp)),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(resume.positionMs.toFloat() / resume.durationMs)
-                                .background(Color.White, RoundedCornerShape(2.dp)),
-                        )
+        Box(Modifier.fillMaxSize().background(Color(0xFF0B1115).copy(alpha = dim)))
+        androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+            item {
+                Box(Modifier.fillParentMaxHeight().fillMaxWidth()) {
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 40.dp).width(760.dp)) {
+                        if (meta?.logo != null) {
+                            AsyncImage(
+                                model = meta.logo,
+                                contentDescription = title,
+                                contentScale = ContentScale.Fit,
+                                alignment = Alignment.CenterStart,
+                                modifier = Modifier.height(120.dp).width(440.dp),
+                            )
+                        } else {
+                            Text(title, fontSize = 52.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (movie.id.startsWith("tmdb:")) {
+                                Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
+                            } else {
+                                PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else "Afspelen") {
+                                    playMovie(resume?.positionMs ?: 0L)
+                                }
+                            }
+                            if (trailer != null) {
+                                FocusSurface(
+                                    onClick = {
+                                        runCatching {
+                                            Repo.appContext.startActivity(
+                                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$trailer"))
+                                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.size(56.dp),
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    container = Color(0x66000000),
+                                    focusedContainer = Color.White,
+                                    focusedContent = Color.Black,
+                                    focusedScale = 1.1f,
+                                    showBorder = false,
+                                ) {
+                                    Icon(Icons.Outlined.VideoLibrary, contentDescription = "Trailer", modifier = Modifier.align(Alignment.Center).size(26.dp))
+                                }
+                            }
+                        }
+                        if (resume != null) {
+                            Box(Modifier.padding(top = 10.dp, start = 16.dp).width(200.dp).height(4.dp).background(Color(0x55FFFFFF), RoundedCornerShape(2.dp))) {
+                                Box(Modifier.fillMaxHeight().fillMaxWidth(resume.positionMs.toFloat() / resume.durationMs).background(Color.White, RoundedCornerShape(2.dp)))
+                            }
+                        }
+                        if (director != null) Text("Regisseur: $director", fontSize = 19.sp, modifier = Modifier.padding(top = 18.dp, start = 4.dp))
+                        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ScoreBadge("IMDb", meta?.imdb, Color(0xFFF5C518))
+                            ScoreBadge("RT", meta?.rt?.toDouble(), Color(0xFFFA320A), percent = true)
+                            ScoreBadge("TMDB", meta?.rating?.takeIf { it > 0 }, Color(0xFF5AB0E0))
+                        }
+                        Overview(overview) { showMore = true }
+                        val l1 = listOfNotNull(meta?.genres?.take(2)?.joinToString(", ")?.ifBlank { null }, meta?.year ?: cleaned.year).joinToString("  •  ")
+                        if (l1.isNotEmpty()) Text(l1, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp, start = 4.dp))
+                        val l2 = listOfNotNull(meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" }, country, lang?.take(2)?.uppercase()).joinToString("  •  ")
+                        if (l2.isNotEmpty()) Text(l2, fontSize = 18.sp, color = Color(0xFFD6DDD6), modifier = Modifier.padding(top = 4.dp, start = 4.dp))
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            LazyRow(contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(tabs) { (key, label) ->
-                    FocusSurface(
-                        onClick = { tab = key },
-                        shape = RoundedCornerShape(10.dp),
-                        container = Color.Transparent,
-                        focusedContainer = Color(0x33FFFFFF),
-                        focusedScale = 1.04f,
-                        showBorder = false,
-                    ) {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                            Text(
-                                label,
-                                fontSize = 26.sp,
-                                fontWeight = if (key == activeTab) FontWeight.Bold else FontWeight.Medium,
-                                color = if (key == activeTab) Color.White else MutedText,
-                            )
-                            Box(
-                                Modifier
-                                    .padding(top = 2.dp)
-                                    .height(3.dp)
-                                    .fillMaxWidth()
-                                    .background(if (key == activeTab) Color.White else Color.Transparent, RoundedCornerShape(2.dp)),
-                            )
+            item {
+                Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 56.dp)) {
+                    Row(Modifier.padding(horizontal = 56.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        tabs.forEachIndexed { i, (key, label) ->
+                            DetailTab(label, key == activeTab) { tab = key }
+                            if (i < tabs.lastIndex) Text("|", fontSize = 24.sp, color = MutedText)
                         }
                     }
-                }
-            }
-            Box(Modifier.fillMaxWidth().height(286.dp).background(ShelfColor)) {
-                when (activeTab) {
-                    "cast" -> LazyRow(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 48.dp, vertical = 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(22.dp),
-                    ) {
-                        items(cast) { c -> CastCard(c) }
+                    Box(Modifier.fillMaxWidth().height(250.dp)) {
+                        when (activeTab) {
+                            "cast" -> androidx.compose.foundation.lazy.LazyRow(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 64.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                            ) { items(cast) { c -> CastCard(c) } }
+                            "info" -> InfoRow(info)
+                            "similar" -> SimilarRow(similar, emptyList())
+                            else -> EmptyState("Geen extra informatie beschikbaar.")
+                        }
                     }
-                    "info" -> InfoRow(info)
-                    else -> EmptyState("Geen extra informatie beschikbaar.")
+                    if (studios.isNotEmpty()) {
+                        Text("Productie", fontSize = 26.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 64.dp, top = 12.dp))
+                        Row(Modifier.padding(start = 64.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            studios.forEach { st ->
+                                FocusSurface(
+                                    onClick = {},
+                                    shape = RoundedCornerShape(10.dp),
+                                    container = Color(0x33FFFFFF),
+                                    focusedContainer = Color(0x66FFFFFF),
+                                    focusedScale = 1.04f,
+                                    showBorder = false,
+                                ) { Text(st, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -336,7 +418,7 @@ fun MovieDetailScreen(movie: Movie) {
 private fun CastCard(c: CastMember) {
     FocusSurface(
         onClick = {},
-        modifier = Modifier.width(132.dp),
+        modifier = Modifier.width(150.dp),
         shape = RoundedCornerShape(16.dp),
         container = Color.Transparent,
         focusedContainer = Color(0x26FFFFFF),
@@ -344,7 +426,7 @@ private fun CastCard(c: CastMember) {
         showBorder = false,
     ) {
         Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(104.dp).background(Color(0xFF2A2F2C), androidx.compose.foundation.shape.CircleShape)) {
+            Box(Modifier.size(128.dp).background(Color(0xFF2A2F2C), androidx.compose.foundation.shape.CircleShape)) {
                 if (c.photo != null) {
                     AsyncImage(
                         model = c.photo,
@@ -362,7 +444,7 @@ private fun CastCard(c: CastMember) {
 
 @Composable
 private fun InfoRow(info: List<Pair<String, String>>) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 22.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+    Row(Modifier.fillMaxSize().padding(horizontal = 64.dp, vertical = 22.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
         info.chunked(4).forEach { col ->
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 col.forEach { (label, value) ->
@@ -419,6 +501,15 @@ fun ShowDetailScreen(show: Show) {
 
     var episodes by remember { mutableStateOf<List<Episode>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var extra by remember { mutableStateOf<String?>(null) }
+    val cast = meta?.cast.orEmpty()
+    val info = listOfNotNull(Repo.catalog.showCategories.firstOrNull { it.id == show.categoryId }?.name?.let { "Bron" to it }) + meta?.info.orEmpty()
+    val similar by androidx.compose.runtime.produceState<List<Show>>(emptyList(), meta?.tmdbId) {
+        val id = meta?.tmdbId
+        value = if (id == null) emptyList() else Tmdb.list(false, "tv/$id/recommendations", "", 1)
+            .mapNotNull { Repo.showTitleIdx[TitleCleaner.norm(it.title)] ?: Repo.showTitleIdx[TitleCleaner.norm(it.original)] }
+            .filter { it.id != show.id }.distinctBy { it.id }.take(20)
+    }
     LaunchedEffect(show.id) {
         try {
             episodes = if (show.id.startsWith("tmdb:")) emptyList() else Repo.episodes(show)
@@ -483,10 +574,10 @@ fun ShowDetailScreen(show: Show) {
     Box(Modifier.fillMaxSize()) {
         Backdrop(meta?.backdrop ?: show.cover)
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.padding(start = 48.dp, top = 36.dp)) {
+            Column(Modifier.padding(start = 64.dp, top = 56.dp)) {
                 TitleBlock(meta, title, line)
                 Overview(overview) { showMore = true }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(28.dp))
                 val eps = episodes
                 val firstEp = eps?.firstOrNull()
                 val resumeEp = resume?.let { r -> eps?.firstOrNull { "ep:${it.id}" == r.key } }
@@ -511,45 +602,42 @@ fun ShowDetailScreen(show: Show) {
                 }
             }
             Spacer(Modifier.weight(1f))
+            val seriesTabs = seasons.map { "s$it" to "Seizoen $it" } + buildList {
+                if (cast.isNotEmpty()) add("cast" to "Cast")
+                if (info.isNotEmpty()) add("info" to "Informatie")
+                if (similar.isNotEmpty()) add("similar" to "Vergelijkbaar")
+            }
+            val activeKey = extra ?: "s$season"
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 48.dp),
+                contentPadding = PaddingValues(horizontal = 64.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(seasons) { s ->
-                    FocusSurface(
-                        onClick = { season = s },
-                        shape = RoundedCornerShape(10.dp),
-                        container = Color.Transparent,
-                        focusedContainer = Color(0x33FFFFFF),
-                        focusedScale = 1.04f,
-                        showBorder = false,
-                    ) {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                            Text(
-                                "Seizoen $s",
-                                fontSize = 26.sp,
-                                fontWeight = if (s == season) FontWeight.Bold else FontWeight.Medium,
-                                color = if (s == season) Color.White else MutedText,
-                            )
-                            Box(
-                                Modifier
-                                    .padding(top = 2.dp)
-                                    .height(3.dp)
-                                    .fillMaxWidth()
-                                    .background(if (s == season) Color.White else Color.Transparent, RoundedCornerShape(2.dp)),
-                            )
+                items(seriesTabs) { (key, label) ->
+                    DetailTab(label, key == activeKey) {
+                        if (key.startsWith("s") && key.drop(1).toIntOrNull() != null) {
+                            extra = null
+                            season = key.drop(1).toInt()
+                        } else {
+                            extra = key
                         }
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(286.dp).background(ShelfColor)) {
+            Box(Modifier.fillMaxWidth().height(300.dp).background(ShelfColor)) {
                 val eps = episodes
                 when {
+                    extra == "cast" -> LazyRow(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 64.dp, vertical = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(22.dp),
+                    ) { items(cast) { c -> CastCard(c) } }
+                    extra == "info" -> InfoRow(info)
+                    extra == "similar" -> SimilarRow(emptyList(), similar)
                     error != null -> EmptyState(error.orEmpty())
                     eps == null -> EmptyState("Afleveringen laden…")
                     else -> LazyRow(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 48.dp, vertical = 14.dp),
+                        contentPadding = PaddingValues(horizontal = 64.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
                         items(eps.filter { it.season == season }, key = { it.id }) { ep ->

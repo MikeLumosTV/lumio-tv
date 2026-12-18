@@ -27,11 +27,11 @@ fun MoviesScreen() {
         items(rows.filter { it.visible }, key = { it.id }) { p ->
             when {
                 p.id == "trending" -> if (Repo.trendingMovies.isNotEmpty()) {
-                    ContentRow("Trending Films", Repo.trendingMovies.withIndex().toList(), chevron = true) { (i, m) ->
+                    ContentRow("Trending Films", Repo.trendingMovies.withIndex().toList(), chevron = true, onMore = { Nav.open(Overlay.Collection("Trending Films", Repo.trendingMovies)) }) { (i, m) ->
                         MoviePoster(m, rank = i + 1) { Nav.open(Overlay.MovieDetail(m)) }
                     }
                 }
-                p.id == "recent" -> ContentRow("Recent toegevoegd", Repo.moviesUnique.take(40), chevron = true) { m ->
+                p.id == "recent" -> ContentRow("Recent toegevoegd", Repo.moviesUnique.take(30), chevron = true, onMore = { Nav.open(Overlay.Collection("Recent toegevoegd · Films", Repo.moviesUnique.take(300))) }) { m ->
                     MoviePoster(m) { Nav.open(Overlay.MovieDetail(m)) }
                 }
                 p.id.startsWith("col:") -> {
@@ -39,7 +39,7 @@ fun MoviesScreen() {
                     val list = Repo.movieCols[id]?.filter { !(noMissing && it.id.startsWith("tmdb:")) }
                     if (!list.isNullOrEmpty()) {
                         val label = nl.lumio.tv.data.Collections.movies.firstOrNull { it.id == id }?.label ?: id
-                        ContentRow(label, list, chevron = true) { m ->
+                        ContentRow(label, list, chevron = true, onMore = { Nav.open(Overlay.Collection(label, list)) }) { m ->
                             MoviePoster(m) { Nav.open(Overlay.MovieDetail(m)) }
                         }
                     }
@@ -63,11 +63,11 @@ fun ShowsScreen() {
         items(rows.filter { it.visible }, key = { it.id }) { p ->
             when {
                 p.id == "trending" -> if (Repo.trendingShows.isNotEmpty()) {
-                    ContentRow("Trending Series", Repo.trendingShows.withIndex().toList(), chevron = true) { (i, s) ->
+                    ContentRow("Trending Series", Repo.trendingShows.withIndex().toList(), chevron = true, onMore = { Nav.open(Overlay.Collection("Trending Series", Repo.trendingShows)) }) { (i, s) ->
                         ShowPoster(s, rank = i + 1) { Nav.open(Overlay.ShowDetail(s)) }
                     }
                 }
-                p.id == "recent" -> ContentRow("Recent toegevoegd", Repo.showsUnique.take(40), chevron = true) { s ->
+                p.id == "recent" -> ContentRow("Recent toegevoegd", Repo.showsUnique.take(30), chevron = true, onMore = { Nav.open(Overlay.Collection("Recent toegevoegd · Series", Repo.showsUnique.take(300))) }) { s ->
                     ShowPoster(s) { Nav.open(Overlay.ShowDetail(s)) }
                 }
                 p.id.startsWith("col:") -> {
@@ -75,7 +75,7 @@ fun ShowsScreen() {
                     val list = Repo.showCols[id]?.filter { !(noMissing && it.id.startsWith("tmdb:")) }
                     if (!list.isNullOrEmpty()) {
                         val label = nl.lumio.tv.data.Collections.shows.firstOrNull { it.id == id }?.label ?: id
-                        ContentRow(label, list, chevron = true) { s ->
+                        ContentRow(label, list, chevron = true, onMore = { Nav.open(Overlay.Collection(label, list)) }) { s ->
                             ShowPoster(s) { Nav.open(Overlay.ShowDetail(s)) }
                         }
                     }

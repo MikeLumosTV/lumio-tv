@@ -140,7 +140,8 @@ fun LiveScreen() {
             }
         }
     }
-    val folder = folders.firstOrNull { it.key == Repo.liveFolder } ?: folders.getOrNull(1) ?: folders[0]
+    val savedFolder = Repo.liveFolder ?: Repo.sget("live_folder", "").ifBlank { null }
+    val folder = folders.firstOrNull { it.key == savedFolder } ?: folders.getOrNull(1) ?: folders[0]
     val sidebar = Repo.liveSidebar
     val contentFocus = remember { FocusRequester() }
     val sideFocus = remember { FocusRequester() }
@@ -162,12 +163,14 @@ fun LiveScreen() {
     val shown = selectedCh ?: folder.channels.firstOrNull { it.id == focusedId } ?: folder.channels.firstOrNull()
 
     var menuFor by remember { mutableStateOf<FolderDef?>(null) }
-    // TV-gids: begin direct met de laatst bekeken zender, in de map "Recent bekeken".
+    // TV-gids: begin direct met de laatst bekeken zender; zonder opgeslagen map staat de gids bij de map van die zender.
     LaunchedEffect(Unit) {
         if (Repo.liveView == "guide" && Repo.liveSelected == null) {
             Repo.recentChannelIds.firstOrNull()?.let { id ->
-                if (byId[id] != null) {
-                    Repo.liveFolder = "recent"
+                val ch = byId[id]
+                if (ch != null) {
+                    val key = "cat:${ch.categoryId}"
+                    if (savedFolder == null && folders.any { it.key == key }) Repo.liveFolder = key
                     Repo.liveSelected = id
                 }
             }
@@ -182,6 +185,7 @@ fun LiveScreen() {
         ) {
             Sidebar(folders, folder.key, sideFocus, onLong = { if (it.key != "recent") menuFor = it }) { key ->
                 Repo.liveFolder = key
+                Repo.sput("live_folder", key)
                 Repo.liveSelected = null
                 Repo.liveSidebar = false
             }
@@ -257,7 +261,7 @@ private fun Sidebar(folders: List<FolderDef>, currentKey: String, focus: FocusRe
     LazyColumn(
         state = state,
         modifier = Modifier.width(300.dp).fillMaxHeight(),
-        contentPadding = PaddingValues(start = 24.dp, end = 12.dp, top = 100.dp, bottom = 40.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 12.dp, top = 132.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items(folders, key = { it.key }) { f ->
@@ -313,7 +317,7 @@ private fun ListMode(
     val now = rememberNowSec()
     val focusIdx = folder.channels.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = focusIdx)
-    Row(Modifier.fillMaxSize().padding(top = 96.dp, start = if (sidebar) 8.dp else 48.dp, end = 48.dp, bottom = 16.dp)) {
+    Row(Modifier.fillMaxSize().padding(top = 124.dp, start = if (sidebar) 8.dp else 48.dp, end = 48.dp, bottom = 16.dp)) {
         Column(Modifier.width(if (sidebar) 380.dp else 466.dp)) {
             Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(folder.title.uppercase(), fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -432,17 +436,6 @@ private fun PreviewBox(ch: Channel, playing: Boolean, modifier: Modifier) {
                 .background(Color(0x99000000), RoundedCornerShape(12.dp))
                 .padding(horizontal = 10.dp, vertical = 3.dp),
         )
-        if (playing) {
-            Text(
-                "Nogmaals OK voor volledig scherm",
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(8.dp)
-                    .background(Color(0x99000000), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
-            )
-        }
     }
 }
 
@@ -518,7 +511,7 @@ private fun GuideMode(
     val focusIdx = folder.channels.indexOfFirst { it.id == selected?.id }.coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = focusIdx)
 
-    Column(Modifier.fillMaxSize().padding(top = 96.dp)) {
+    Column(Modifier.fillMaxSize().padding(top = 124.dp)) {
         // Bovenaan: live preview links, zender, programma en beschrijving rechts.
         Row(Modifier.fillMaxWidth().height(184.dp).padding(horizontal = 34.dp), verticalAlignment = Alignment.Top) {
             if (shown != null) {

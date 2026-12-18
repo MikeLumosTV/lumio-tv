@@ -24,6 +24,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -107,6 +110,8 @@ private fun RankNumber(rank: Int, modifier: Modifier) {
     )
 }
 
+private val BadgeColors = listOf(Color.White, Color(0xFF3F51B5), Color(0xFFB26A00), Color(0xFF00897B), Color(0xFF8E24AA), Color(0xFFD81B60))
+
 @Composable
 fun PosterCard(
     image: String?,
@@ -114,27 +119,62 @@ fun PosterCard(
     subtitle: String? = null,
     progress: Float? = null,
     rank: Int? = null,
+    badge: String? = null,
+    wideImage: String? = null,
+    logo: String? = null,
     onFocused: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    Column(Modifier.width(150.dp)) {
+    // De poster waar je op staat wordt een breed kaartje met titellogo, zoals op Apple TV.
+    var focused by remember { mutableStateOf(false) }
+    val wide = focused && wideImage != null
+    val w by androidx.compose.animation.core.animateDpAsState(if (wide) 300.dp else 150.dp, androidx.compose.animation.core.tween(200), label = "posterWidth")
+    val label = badge ?: rank?.let { "#$it Vandaag" }
+    Column(Modifier.width(w)) {
         FocusSurface(
             onClick = onClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .onFocusChanged { if (it.hasFocus) onFocused?.invoke() },
+                .height(225.dp)
+                .onFocusChanged {
+                    focused = it.hasFocus
+                    if (it.hasFocus) onFocused?.invoke()
+                },
+            shape = RoundedCornerShape(16.dp),
         ) {
             AsyncImage(
-                model = image,
+                model = if (wide) wideImage else image,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (rank != null) RankNumber(rank, Modifier.align(Alignment.TopStart).padding(start = 8.dp))
+            if (wide && logo != null) {
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xAA000000))))
+                AsyncImage(
+                    model = logo,
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.BottomStart,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).width(200.dp).height(64.dp),
+                )
+            }
+            if (label != null && !wide) {
+                val tint = if (badge != null) Color(0xFFD32F2F) else BadgeColors[((rank ?: 1) - 1).coerceAtLeast(0) % BadgeColors.size]
+                Text(
+                    label,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (tint == Color.White) Color.Black else Color.White,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .background(tint, RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+            }
             if (progress != null) ProgressBar(progress, Modifier.align(Alignment.BottomStart))
         }
-        val showTitle = Repo.sbool("po_title", true)
+        val showTitle = Repo.sbool("po_title", false)
         if (showTitle) Text(
             text = title,
             maxLines = 1,
@@ -220,26 +260,32 @@ fun LandscapeCard(
 }
 
 @Composable
-fun MoviePoster(m: Movie, rank: Int? = null, onClick: () -> Unit) {
+fun MoviePoster(m: Movie, rank: Int? = null, badge: String? = null, onClick: () -> Unit) {
     val meta = rememberMeta(true, m.name)
     PosterCard(
         image = meta?.poster ?: m.poster,
         title = if (Repo.sbool("clean_titles", true)) meta?.title ?: TitleCleaner.clean(m.name).title else m.name,
         subtitle = meta?.year,
         rank = rank,
+        badge = badge,
+        wideImage = meta?.backdrop,
+        logo = meta?.logo,
         onFocused = { Nav.spotlight = Spot(true, m.name, m.poster); Nav.spotlightAt = System.currentTimeMillis() },
         onClick = onClick,
     )
 }
 
 @Composable
-fun ShowPoster(s: Show, rank: Int? = null, onClick: () -> Unit) {
+fun ShowPoster(s: Show, rank: Int? = null, badge: String? = null, onClick: () -> Unit) {
     val meta = rememberMeta(false, s.name)
     PosterCard(
         image = meta?.poster ?: s.cover,
         title = if (Repo.sbool("clean_titles", true)) meta?.title ?: TitleCleaner.clean(s.name).title else s.name,
         subtitle = meta?.year,
         rank = rank,
+        badge = badge,
+        wideImage = meta?.backdrop,
+        logo = meta?.logo,
         onFocused = { Nav.spotlight = Spot(false, s.name, s.cover); Nav.spotlightAt = System.currentTimeMillis() },
         onClick = onClick,
     )
@@ -248,7 +294,7 @@ fun ShowPoster(s: Show, rank: Int? = null, onClick: () -> Unit) {
 @Composable
 fun SectionTitle(text: String, chevron: Boolean = false, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(text = text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+        Text(text = text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
         if (chevron) {
             Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.padding(start = 4.dp))
         }
@@ -260,6 +306,7 @@ fun <T> ContentRow(
     title: String,
     items: List<T>,
     chevron: Boolean = false,
+    onMore: (() -> Unit)? = null,
     card: @Composable (T) -> Unit,
 ) {
     Column(Modifier.padding(top = 12.dp)) {
@@ -269,6 +316,7 @@ fun <T> ContentRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(items) { card(it) }
+            if (onMore != null) item { MoreCard(onMore) }
         }
     }
 }
@@ -283,3 +331,21 @@ fun EmptyState(message: String) {
 /** Zendernaam zoals getoond: opgeschoond (zonder 4K, HD, landcode) als "Titels opschonen" aanstaat. */
 val nl.lumio.tv.data.Channel.label: String
     get() = if (Repo.sbool("clean_titles", true)) TitleCleaner.channel(name) else name
+
+/** Laatste tegel van een rij: opent een pagina met alles uit die categorie. */
+@Composable
+fun MoreCard(onClick: () -> Unit) {
+    FocusSurface(
+        onClick = onClick,
+        modifier = Modifier.width(150.dp).aspectRatio(2f / 3f),
+        shape = RoundedCornerShape(12.dp),
+        container = Color(0x22FFFFFF),
+        focusedContainer = Color.White,
+        focusedContent = Color.Black,
+    ) {
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, modifier = Modifier.size(44.dp))
+            Text("Meer", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}

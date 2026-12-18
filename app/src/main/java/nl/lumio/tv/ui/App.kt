@@ -192,7 +192,7 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
             focusedContainer = prof?.tint() ?: Color(0xFF8A6A4A),
             focusedScale = 1.12f,
         ) {
-            Text(prof?.name?.take(1)?.uppercase() ?: "L", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+            Text(prof?.avatar?.ifBlank { null } ?: prof?.name?.take(1)?.uppercase() ?: "L", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
         }
         Row(
             Modifier

@@ -151,6 +151,39 @@ object Repo {
     var movieCols by mutableStateOf<Map<String, List<Movie>>>(emptyMap())
     var showCols by mutableStateOf<Map<String, List<Show>>>(emptyMap())
 
+    @Volatile var movieIdx: Map<String, List<Movie>> = emptyMap()
+    @Volatile var showIdx: Map<String, List<Show>> = emptyMap()
+    @Volatile var movieTitleIdx: Map<String, Movie> = emptyMap()
+    @Volatile var showTitleIdx: Map<String, Show> = emptyMap()
+
+    fun versionKey(name: String, year: String?): String {
+        val c = TitleCleaner.clean(name)
+        return TitleCleaner.norm(c.title) + (year ?: c.year ?: "")
+    }
+
+    /** Dezelfde film maar één keer: gelijke titel en jaar (of een versie zonder jaar) tellen als dubbel. */
+    private fun dedupeMovies(list: List<Movie>): List<Movie> {
+        val seen = HashMap<String, MutableSet<String>>()
+        val out = ArrayList<Movie>()
+        for (m in list) {
+            val c = TitleCleaner.clean(m.name)
+            val t = TitleCleaner.norm(c.title)
+            val y = c.year ?: m.year?.take(4)?.takeIf { it.length == 4 } ?: ""
+            val years = seen.getOrPut(t) { mutableSetOf() }
+            val ok = years.isEmpty() || (y.isNotEmpty() && "" !in years && y !in years)
+            if (ok) {
+                years += y
+                out += m
+            }
+        }
+        return out
+    }
+
+    private fun dedupeShows(list: List<Show>): List<Show> {
+        val seen = HashSet<String>()
+        return list.filter { seen.add(TitleCleaner.norm(TitleCleaner.clean(it.name).title)) }
+    }
+
     fun catLabel(id: String, raw: String): String = sget("catname_$id", "").ifBlank { TitleCleaner.category(raw) }
 
     var trendingMovies by mutableStateOf<List<Movie>>(emptyList())
@@ -216,7 +249,7 @@ object Repo {
             val arr = JSONArray(text)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                profiles += Profile(o.optString("id"), o.optString("name"), o.optInt("color"), o.optBoolean("kids", false))
+                profiles += Profile(o.optString("id"), o.optString("name"), o.optInt("color"), o.optBoolean("kids", false), o.optString("avatar", ""))
             }
         } catch (e: Exception) {
             // beschadigde data negeren
@@ -225,21 +258,21 @@ object Repo {
 
     private fun saveProfiles() {
         val arr = JSONArray()
-        profiles.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("color", it.color).put("kids", it.kids)) }
+        profiles.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("color", it.color).put("kids", it.kids).put("avatar", it.avatar)) }
         prefs.edit().putString("profiles", arr.toString()).apply()
     }
 
-    fun addProfile(name: String, color: Int, kids: Boolean = false): Profile {
-        val p = Profile(System.currentTimeMillis().toString(), name.trim(), color, kids)
+    fun addProfile(name: String, color: Int, kids: Boolean = false, avatar: String = ""): Profile {
+        val p = Profile(System.currentTimeMillis().toString(), name.trim(), color, kids, avatar)
         profiles += p
         saveProfiles()
         return p
     }
 
-    fun updateProfile(p: Profile, name: String, color: Int, kids: Boolean = p.kids) {
+    fun updateProfile(p: Profile, name: String, color: Int, kids: Boolean = p.kids, avatar: String = p.avatar) {
         val i = profiles.indexOfFirst { it.id == p.id }
         if (i < 0) return
-        val np = p.copy(name = name.trim(), color = color, kids = kids)
+        val np = p.copy(name = name.trim(), color = color, kids = kids, avatar = avatar)
         profiles[i] = np
         if (activeProfile?.id == p.id) activeProfile = np
         saveProfiles()
@@ -289,7 +322,7 @@ object Repo {
         val ids = defs.map { it.id }.toSet()
         val kept = saved.filter { it.id in ids }
         val known = kept.map { it.id }.toSet()
-        return kept + defs.filter { it.id !in known }.map { RowPref(it.id, true) }
+        return kept + defs.filter { it.id !in known }.map { RowPref(it.id, !(it.id.startsWith("mcol:g") || it.id.startsWith("scol:g"))) }
     }
 
     fun saveRowPrefs(screen: String, list: List<RowPref>) {
@@ -489,8 +522,12 @@ object Repo {
             )
             account = list.firstOrNull()?.let { accounts[it.id] }
             withContext(Dispatchers.Default) {
-                uniqueMovies = catalog.movies.distinctBy { metaKey(true, it.name) }
-                uniqueShows = catalog.shows.distinctBy { metaKey(false, it.name) }
+                uniqueMovies = dedupeMovies(catalog.movies)
+                uniqueShows = dedupeShows(catalog.shows)
+                movieIdx = catalog.movies.groupBy { versionKey(it.name, it.year) }
+                showIdx = catalog.shows.groupBy { versionKey(it.name, null) }
+                movieTitleIdx = uniqueMovies.associateBy { TitleCleaner.norm(TitleCleaner.clean(it.name).title) }
+                showTitleIdx = uniqueShows.associateBy { TitleCleaner.norm(TitleCleaner.clean(it.name).title) }
             }
             if (failures.isNotEmpty()) error = failures.joinToString("; ")
         } catch (e: CancellationException) {

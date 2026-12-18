@@ -56,10 +56,10 @@ fun SearchScreen() {
     }
     val c = Repo.catalog
     val movies = remember(debounced, c) {
-        if (debounced.length < 2) emptyList() else c.movies.filter { it.name.contains(debounced, ignoreCase = true) }.take(30)
+        if (debounced.length < 2) emptyList() else Repo.moviesUnique.filter { it.name.contains(debounced, ignoreCase = true) }.take(30)
     }
     val shows = remember(debounced, c) {
-        if (debounced.length < 2) emptyList() else c.shows.filter { it.name.contains(debounced, ignoreCase = true) }.take(30)
+        if (debounced.length < 2) emptyList() else Repo.showsUnique.filter { it.name.contains(debounced, ignoreCase = true) }.take(30)
     }
     val channels = remember(debounced, c) {
         if (debounced.length < 2) emptyList() else c.channels.filter { it.name.contains(debounced, ignoreCase = true) }.take(30)

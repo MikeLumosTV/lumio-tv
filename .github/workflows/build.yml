@@ -32,14 +32,14 @@ jobs:
           OMDB_API_KEY: ${{ secrets.OMDB_API_KEY }}
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: 0.1.${{ github.run_number }}
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
 
       - name: Naam van het bestand
-        run: cp app/build/outputs/apk/debug/app-debug.apk Lumio-TV.apk
+        run: cp app/build/outputs/apk/release/app-release.apk Lumio-TV.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: lumio-tv-debug-apk
+          name: lumio-tv-apk
           path: Lumio-TV.apk
 
       # Elke build wordt een release; de app zoekt hier naar updates.

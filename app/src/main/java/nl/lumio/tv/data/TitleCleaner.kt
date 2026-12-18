@@ -19,7 +19,11 @@ object TitleCleaner {
     private val symbols = Regex("""[\u2605\u2606\u2B50\u25CF\u25B6\u2022\u00B7_~*#\[\]{}<>]""")
     private val dashes = Regex("""\s[-\u2013\u2014]+(?=\s|$)|(?<=^|\s)[-\u2013\u2014]+\s""")
 
-    fun clean(raw: String): Cleaned {
+    private val cleanCache = java.util.concurrent.ConcurrentHashMap<String, Cleaned>()
+
+    fun clean(raw: String): Cleaned = cleanCache.getOrPut(raw) { doClean(raw) }
+
+    private fun doClean(raw: String): Cleaned {
         var s = raw.trim()
         repeat(3) { s = pipePrefix.replace(s, "") }
         s = prefix.replace(s, "")
