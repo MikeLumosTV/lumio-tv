@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -334,7 +335,15 @@ fun MovieDetailScreen(movie: Movie) {
                         } else {
                             Text(title, fontSize = 52.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Overview(overview) { showMore = true }
+                        InfoColumns(
+                            listOf(
+                                "Genre" to meta?.genres?.firstOrNull().orEmpty(),
+                                "Bron" to Repo.catName(Repo.catalog.movieCategories.firstOrNull { it.id == movie.categoryId }?.name),
+                                "Duur" to (meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" }.orEmpty()),
+                            ),
+                        )
+                        Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (movie.id.startsWith("tmdb:")) {
                                 Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
                             } else {
@@ -345,42 +354,16 @@ fun MovieDetailScreen(movie: Movie) {
                             FavButton("m:${movie.id}")
                             meta?.tmdbId?.let { tid ->
                                 val seen = Repo.isWatchedMovie(tid)
-                                FocusSurface(
-                                    onClick = { Repo.setWatchedMovie(tid, !seen) },
-                                    modifier = Modifier.size(56.dp),
-                                    shape = androidx.compose.foundation.shape.CircleShape,
-                                    container = if (seen) Color(0xCC2E7D32) else Color(0x66000000),
-                                    focusedContainer = Color.White,
-                                    focusedContent = Color.Black,
-                                    focusedScale = 1.1f,
-                                    showBorder = false,
-                                ) {
-                                    Icon(
-                                        if (seen) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                                        contentDescription = "Bekeken",
-                                        modifier = Modifier.align(Alignment.Center).size(26.dp),
-                                    )
-                                }
+                                ActionPill(if (seen) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle, if (seen) "Bekeken" else "Bekeken?", seen) { Repo.setWatchedMovie(tid, !seen) }
                             }
                             if (trailer != null) {
-                                FocusSurface(
-                                    onClick = {
-                                        runCatching {
-                                            Repo.appContext.startActivity(
-                                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$trailer"))
-                                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier.size(56.dp),
-                                    shape = androidx.compose.foundation.shape.CircleShape,
-                                    container = Color(0x66000000),
-                                    focusedContainer = Color.White,
-                                    focusedContent = Color.Black,
-                                    focusedScale = 1.1f,
-                                    showBorder = false,
-                                ) {
-                                    Icon(Icons.Outlined.VideoLibrary, contentDescription = "Trailer", modifier = Modifier.align(Alignment.Center).size(26.dp))
+                                ActionPill(Icons.Outlined.VideoLibrary, "Trailer") {
+                                    runCatching {
+                                        Repo.appContext.startActivity(
+                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$trailer"))
+                                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -395,7 +378,6 @@ fun MovieDetailScreen(movie: Movie) {
                             ScoreBadge("RT", meta?.rt?.toDouble(), Color(0xFFFA320A), percent = true)
                             ScoreBadge("TMDB", meta?.rating?.takeIf { it > 0 }, Color(0xFF5AB0E0))
                         }
-                        Overview(overview) { showMore = true }
                         val l1 = listOfNotNull(meta?.genres?.take(2)?.joinToString(", ")?.ifBlank { null }, meta?.year ?: cleaned.year).joinToString("  •  ")
                         if (l1.isNotEmpty()) Text(l1, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp, start = 0.dp))
                         val l2 = listOfNotNull(meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" }, country, lang?.take(2)?.uppercase()).joinToString("  •  ")
@@ -787,23 +769,42 @@ private fun EpisodeCard(ep: Episode, em: EpMeta?, progress: Float?, watched: Boo
 }
 
 @Composable
-private fun FavButton(key: String) {
-    val fav = key in Repo.favorites
+private fun ActionPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
     FocusSurface(
-        onClick = { Repo.toggleFav(key) },
-        modifier = Modifier.size(56.dp),
-        shape = androidx.compose.foundation.shape.CircleShape,
-        container = Color(0x66000000),
+        onClick = onClick,
+        modifier = Modifier.height(52.dp),
+        shape = RoundedCornerShape(26.dp),
+        container = if (active) Color(0xCC2E7D32) else Color(0x33FFFFFF),
         focusedContainer = Color.White,
         focusedContent = Color.Black,
-        focusedScale = 1.1f,
+        focusedScale = 1.06f,
         showBorder = false,
     ) {
-        Icon(
-            if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-            contentDescription = "Favoriet",
-            modifier = Modifier.align(Alignment.Center).size(26.dp),
-        )
+        Row(Modifier.padding(horizontal = 24.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+            Text(label, fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun FavButton(key: String) {
+    val fav = key in Repo.favorites
+    ActionPill(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favoriet", fav) { Repo.toggleFav(key) }
+}
+
+/** Kolommen zoals Genre, Bron en Duur boven de knoppen. */
+@Composable
+private fun InfoColumns(items: List<Pair<String, String>>) {
+    val shown = items.filter { it.second.isNotBlank() }
+    if (shown.isEmpty()) return
+    Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(44.dp)) {
+        shown.forEach { (k, v) ->
+            Column {
+                Text(k, fontSize = 17.sp, color = Color(0xFFAAB0B4))
+                Text(v, fontSize = 22.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp).widthIn(max = 260.dp))
+            }
+        }
     }
 }
 

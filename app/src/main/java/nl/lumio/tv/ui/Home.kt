@@ -21,6 +21,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -103,6 +108,7 @@ fun HomeScreen() {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
         SpotlightLayer()
+        SpotlightActions(Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 362.dp))
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -166,6 +172,50 @@ fun HomeScreen() {
           }
         }
         item { ManageButton("home") }
+        }
+    }
+}
+
+/** Knoppen onder de titelinfo: naar de pagina van de titel en als favoriet bewaren. Bereik je met omhoog vanaf de eerste rij. */
+@Composable
+private fun SpotlightActions(modifier: Modifier) {
+    val sp = Nav.spotlight ?: Repo.trendingMovies.firstOrNull()?.let { Spot(true, it.name, it.poster) } ?: return
+    val c = Repo.catalog
+    val movie = if (sp.movie) c.movies.firstOrNull { it.name == sp.name } else null
+    val show = if (!sp.movie) c.shows.firstOrNull { it.name == sp.name } else null
+    if (movie == null && show == null) return
+    val favKey = if (movie != null) "m:${movie.id}" else "s:${show!!.id}"
+    val fav = favKey in Repo.favorites
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        FocusSurface(
+            onClick = { if (movie != null) Nav.open(Overlay.MovieDetail(movie)) else Nav.open(Overlay.ShowDetail(show!!)) },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(30.dp),
+            container = Color.White,
+            focusedContainer = Color.White,
+            focusedContent = Color.Black,
+            focusedScale = 1.06f,
+            showBorder = true,
+        ) {
+            Row(Modifier.padding(horizontal = 28.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(26.dp))
+                Text("Bekijken", fontSize = 21.sp, fontWeight = FontWeight.Medium, color = Color.Black)
+            }
+        }
+        FocusSurface(
+            onClick = { Repo.toggleFav(favKey) },
+            modifier = Modifier.size(52.dp),
+            shape = CircleShape,
+            container = Color(0x66000000),
+            focusedContainer = Color.White,
+            focusedContent = Color.Black,
+            focusedScale = 1.1f,
+            showBorder = false,
+        ) {
+            Icon(
+                if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                contentDescription = "Favoriet",
+                modifier = Modifier.align(Alignment.Center).size(26.dp),
+            )
         }
     }
 }
@@ -246,7 +296,7 @@ private fun SpotlightInfo(sp: Spot) {
                 Text(title, fontSize = 56.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (metaLine.isNotEmpty()) Text(metaLine, fontSize = 22.sp, color = Color(0xFFE3E9E3), modifier = Modifier.padding(top = 14.dp))
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (meta?.imdb != null && meta.imdb > 0) ScoreChip("IMDb", formatRating(meta.imdb), Color(0xFFF5C518))
                 if (meta?.rt != null && meta.rt > 0) ScoreChip("RT", "${meta.rt}%", Color(0xFFFA320A))
                 if (meta != null && meta.rating > 0) ScoreChip("TMDB", formatRating(meta.rating), Color(0xFF5AB0E0))
@@ -261,7 +311,10 @@ private fun SpotlightInfo(sp: Spot) {
 
 @Composable
 private fun ScoreChip(label: String, value: String, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.background(Color(0x73000000), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = color)
         Spacer(Modifier.width(6.dp))
         Text(value, fontSize = 21.sp)

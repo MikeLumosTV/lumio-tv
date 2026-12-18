@@ -95,8 +95,7 @@ fun LumioApp() {
         // Op Live TV hoort geen filmachtergrond: daar staat een eigen kleurvlak.
         if (!(Nav.tab == NavTab.Live && top == null)) AmbientBackground() else DynamicBackground()
         if (Nav.addingPlaylist) {
-            BackHandler { Nav.addingPlaylist = false }
-            ConnectionScreen(onConnected = { Nav.addingPlaylist = false }) { Nav.addingPlaylist = false }
+            AddPlaylistFlow { Nav.addingPlaylist = false }
             return@Box
         }
         if (Repo.source == null) {
@@ -143,7 +142,7 @@ fun LumioApp() {
                         }
                         TopBar(searchActive = false, modifier = Modifier.align(Alignment.TopCenter))
                         androidx.compose.foundation.layout.Column(
-                            Modifier.align(Alignment.TopEnd).padding(top = 26.dp, end = 72.dp),
+                            Modifier.align(Alignment.TopEnd).padding(top = 96.dp, end = 72.dp),
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -202,6 +201,16 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
             focusedScale = 1.12f,
         ) {
             Text(prof?.avatar?.ifBlank { null } ?: prof?.name?.take(1)?.uppercase() ?: "L", fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+        }
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 132.dp)) {
+            val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+            Text(if (hour < 12) "Goedemorgen," else if (hour < 18) "Goedemiddag," else "Goedenavond,", fontSize = 15.sp, color = Color(0xFFC9CED1))
+            Text(prof?.name.orEmpty(), fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+        Column(Modifier.align(Alignment.CenterEnd).padding(end = 72.dp), horizontalAlignment = Alignment.End) {
+            val date = remember { java.text.SimpleDateFormat("EEEE d MMM", java.util.Locale("nl", "NL")).format(java.util.Date()).replaceFirstChar { it.uppercase() } }
+            Text(date, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            if (Repo.sources.isNotEmpty()) Text("${Repo.sources.size} playlist${if (Repo.sources.size == 1) "" else "s"} actief", fontSize = 14.sp, color = Color(0xFFC9CED1))
         }
         Row(
             Modifier

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -236,39 +237,29 @@ fun LandscapeCard(
     progress: Float? = null,
     onClick: () -> Unit,
 ) {
-    Column(Modifier.width(266.dp)) {
-        FocusSurface(
-            onClick = onClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(150.dp),
-            shape = RoundedCornerShape(14.dp),
-        ) {
-            AsyncImage(
-                model = image,
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (progress != null) ProgressBar(progress, Modifier.align(Alignment.BottomStart))
-        }
-        Text(
-            text = title,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(top = 8.dp, start = 2.dp),
+    FocusSurface(
+        onClick = onClick,
+        modifier = Modifier.width(320.dp).height(180.dp),
+        shape = RoundedCornerShape(18.dp),
+    ) {
+        AsyncImage(
+            model = image,
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
         )
-        if (subtitle != null) {
-            Text(
-                text = subtitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = 17.sp,
-                color = MutedText,
-                modifier = Modifier.padding(start = 2.dp),
-            )
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xE6000000))))
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
+                if (progress != null) {
+                    Box(Modifier.padding(horizontal = 10.dp).width(70.dp).height(5.dp).background(Color(0x55FFFFFF), RoundedCornerShape(3.dp))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(Color.White, RoundedCornerShape(3.dp)))
+                    }
+                }
+                if (subtitle != null) Text(text = subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, color = Color(0xFFD6DBDD))
+            }
         }
     }
 }
@@ -310,9 +301,9 @@ fun ShowPoster(s: Show, rank: Int? = null, badge: String? = null, onClick: () ->
 @Composable
 fun SectionTitle(text: String, chevron: Boolean = false, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(text = text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+        Text(text = text.uppercase(), fontSize = 19.sp, fontWeight = FontWeight.Medium, color = Color(0xFFB8BCC0), letterSpacing = 1.sp)
         if (chevron) {
-            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MutedText, modifier = Modifier.padding(start = 4.dp))
+            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = Color(0xFFB8BCC0), modifier = Modifier.padding(start = 4.dp))
         }
     }
 }

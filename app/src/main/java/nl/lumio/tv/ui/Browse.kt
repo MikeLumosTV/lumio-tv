@@ -4,6 +4,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -11,6 +12,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import nl.lumio.tv.data.Repo
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
 
 private fun hideMissing() = !Repo.sbool("show_missing", false)
 
@@ -24,6 +38,7 @@ fun MoviesScreen() {
     val rows = catPrefs("films", rememberRowDefs("films"))
     val noMissing = hideMissing()
     LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), contentPadding = PaddingValues(top = 100.dp, bottom = 48.dp)) {
+        item { GenreFilter(true) }
         items(rows.filter { it.visible }, key = { it.id }) { p ->
             when {
                 p.id == "trending" -> if (Repo.trendingMovies.isNotEmpty()) {
@@ -60,6 +75,7 @@ fun ShowsScreen() {
     val rows = catPrefs("series", rememberRowDefs("series"))
     val noMissing = hideMissing()
     LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), contentPadding = PaddingValues(top = 100.dp, bottom = 48.dp)) {
+        item { GenreFilter(false) }
         items(rows.filter { it.visible }, key = { it.id }) { p ->
             when {
                 p.id == "trending" -> if (Repo.trendingShows.isNotEmpty()) {
@@ -83,5 +99,66 @@ fun ShowsScreen() {
             }
         }
         item { ManageButton("series") }
+    }
+}
+
+/** Genre-knoppen bovenaan Films en Series: kies er meerdere en zie alleen titels die bij allemaal passen. */
+@Composable
+private fun GenreFilter(movie: Boolean) {
+    val selected = remember { mutableStateListOf<String>() }
+    val movies = Repo.moviesUnique
+    val shows = Repo.showsUnique
+    val names: List<String> = remember(movies, shows, movie) { if (movie) movies.map { it.name } else shows.map { it.name } }
+    val bucket = Repo.metas.size / 25
+    val genres = remember(names, bucket) {
+        val counts = HashMap<String, Int>()
+        names.take(3000).forEach { n -> Repo.metas[Repo.metaKey(movie, n)]?.genres?.forEach { g -> if (g.isNotBlank()) counts[g] = (counts[g] ?: 0) + 1 } }
+        counts.entries.sortedByDescending { it.value }.take(16).map { it.key }.sorted()
+    }
+    if (genres.isEmpty()) return
+    // Titels zonder gegevens even aanvullen, zodat de uitkomst gaandeweg vollediger wordt.
+    LaunchedEffect(selected.toList(), names) {
+        if (selected.isNotEmpty()) names.take(120).forEach { n -> if (Repo.metas[Repo.metaKey(movie, n)] == null) Repo.ensureMeta(movie, n) }
+    }
+    Column(Modifier.padding(start = 64.dp, end = 64.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        genres.chunked(8).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                line.forEach { g ->
+                    val on = g in selected
+                    FocusSurface(
+                        onClick = { if (on) selected.remove(g) else selected.add(g) },
+                        modifier = Modifier.width(128.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        container = if (on) Color(0x38FFFFFF) else Color(0x14FFFFFF),
+                        focusedContainer = Color.White,
+                        focusedContent = Color.Black,
+                        focusedScale = 1.05f,
+                        showBorder = false,
+                    ) {
+                        Text(
+                            g,
+                            fontSize = 18.sp,
+                            fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                            color = if (on) Color.Unspecified else Color(0xFF8E9498),
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(vertical = 9.dp, horizontal = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (selected.isNotEmpty()) {
+        val label = "Resultaten voor: " + selected.joinToString(", ")
+        if (movie) {
+            val list = movies.filter { m -> Repo.metas[Repo.metaKey(true, m.name)]?.genres?.containsAll(selected) == true }.take(60)
+            if (list.isEmpty()) Text("Nog geen titels gevonden. Even geduld, de gegevens worden opgehaald.", fontSize = 18.sp, color = Color(0xFF8E9498), modifier = Modifier.padding(start = 64.dp, top = 8.dp, bottom = 8.dp))
+            else ContentRow(label, list) { m -> MoviePoster(m) { Nav.open(Overlay.MovieDetail(m)) } }
+        } else {
+            val list = shows.filter { sh -> Repo.metas[Repo.metaKey(false, sh.name)]?.genres?.containsAll(selected) == true }.take(60)
+            if (list.isEmpty()) Text("Nog geen titels gevonden. Even geduld, de gegevens worden opgehaald.", fontSize = 18.sp, color = Color(0xFF8E9498), modifier = Modifier.padding(start = 64.dp, top = 8.dp, bottom = 8.dp))
+            else ContentRow(label, list) { sh -> ShowPoster(sh) { Nav.open(Overlay.ShowDetail(sh)) } }
+        }
     }
 }
