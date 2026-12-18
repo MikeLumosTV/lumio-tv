@@ -28,7 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -71,6 +73,11 @@ fun HomeScreen() {
     }
     val spot = Nav.spotlight ?: first?.let { Spot(true, it.name, it.poster) }
     val rows = Repo.rowPrefs("home", rememberRowDefs("home"))
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Terwijl je naar een andere rij scrolt, wordt de achtergrond even wazig en zoomt zacht in.
+    val scrolling = listState.isScrollInProgress
+    val blurR by androidx.compose.animation.core.animateDpAsState(if (scrolling) 24.dp else 0.dp, androidx.compose.animation.core.tween(380), label = "bgBlur")
+    val zoom by androidx.compose.animation.core.animateFloatAsState(if (scrolling) 1.07f else 1f, androidx.compose.animation.core.tween(600), label = "bgZoom")
     Box(Modifier.fillMaxSize()) {
         // Schermvullende achtergrond met titelinfo; wisselt zacht mee met de poster waar je op staat.
         if (spot != null) {
@@ -78,9 +85,10 @@ fun HomeScreen() {
                 targetState = spot,
                 animationSpec = androidx.compose.animation.core.tween(1600),
                 label = "spotlight",
-            ) { sp -> SpotlightInfo(sp) }
+            ) { sp -> SpotlightInfo(sp, blurR, zoom) }
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
@@ -159,13 +167,13 @@ private fun WatchCard(w: WatchItem) {
         if (movie != null && !Repo.sbool("src_continue", true)) {
             Nav.open(Overlay.MovieDetail(movie)) // eerst naar de filmpagina, met bronkeuze
         } else {
-            Nav.open(Overlay.Player(PlayItem(w.key, w.title, w.subtitle, w.url, w.image, false, w.positionMs)))
+            Nav.open(Overlay.Player(PlayItem(w.key, w.title, w.subtitle, w.url, w.image, false, w.positionMs, w.tmdb, w.season, w.episode)))
         }
     }
 }
 
 @Composable
-private fun SpotlightInfo(sp: Spot) {
+private fun SpotlightInfo(sp: Spot, blurRadius: androidx.compose.ui.unit.Dp = 0.dp, zoom: Float = 1f) {
     val meta = rememberMeta(sp.movie, sp.name)
     val cleaned = remember(sp.name) { TitleCleaner.clean(sp.name) }
     val title = if (Repo.sbool("clean_titles", true)) meta?.title ?: cleaned.title else sp.name
@@ -182,25 +190,31 @@ private fun SpotlightInfo(sp: Spot) {
     var tintRaw by remember(backdropUrl) { mutableStateOf(Color(0xFF060908)) }
     val tint by androidx.compose.animation.animateColorAsState(tintRaw, androidx.compose.animation.core.tween(600), label = "tint")
     Box(Modifier.fillMaxSize().background(tint)) {
-        AsyncImage(
-            model = coil.request.ImageRequest.Builder(ctx).data(backdropUrl).allowHardware(false).crossfade(true).build(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.TopEnd,
-            onSuccess = { st ->
-                val bmp = (st.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                if (bmp != null) runCatching {
-                    // Gemiddelde kleur van de onderste helft, donker gemaakt als achtergrondkleur.
-                    val half = android.graphics.Bitmap.createBitmap(bmp, 0, bmp.height / 2, bmp.width, bmp.height / 2)
-                    val px = android.graphics.Bitmap.createScaledBitmap(half, 1, 1, true).getPixel(0, 0)
-                    val r = android.graphics.Color.red(px); val g = android.graphics.Color.green(px); val b = android.graphics.Color.blue(px)
-                    tintRaw = Color((r * 0.32f).toInt().coerceIn(0, 255), (g * 0.32f).toInt().coerceIn(0, 255), (b * 0.32f).toInt().coerceIn(0, 255))
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9000000), 0.45f to Color(0x80000000), 0.8f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x55000000), 0.3f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to tint.copy(alpha = 0.7f), 1f to tint)))
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer { scaleX = zoom; scaleY = zoom }
+                .blur(blurRadius, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded),
+        ) {
+            AsyncImage(
+                model = coil.request.ImageRequest.Builder(ctx).data(backdropUrl).allowHardware(false).crossfade(true).build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopEnd,
+                onSuccess = { st ->
+                    val bmp = (st.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                    if (bmp != null) runCatching {
+                        // Gemiddelde kleur van de onderste helft, donker gemaakt als achtergrondkleur.
+                        val half = android.graphics.Bitmap.createBitmap(bmp, 0, bmp.height / 2, bmp.width, bmp.height / 2)
+                        val px = android.graphics.Bitmap.createScaledBitmap(half, 1, 1, true).getPixel(0, 0)
+                        val r = android.graphics.Color.red(px); val g = android.graphics.Color.green(px); val b = android.graphics.Color.blue(px)
+                        tintRaw = Color((r * 0.32f).toInt().coerceIn(0, 255), (g * 0.32f).toInt().coerceIn(0, 255), (b * 0.32f).toInt().coerceIn(0, 255))
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9000000), 0.45f to Color(0x80000000), 0.8f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x55000000), 0.3f to Color.Transparent, 0.55f to Color.Transparent, 0.8f to tint.copy(alpha = 0.7f), 1f to tint)))
+        }
         Column(
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 352.dp).width(680.dp),
             horizontalAlignment = Alignment.Start,

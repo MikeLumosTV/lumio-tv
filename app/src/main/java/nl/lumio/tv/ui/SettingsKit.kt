@@ -57,6 +57,7 @@ class SNav(
     val danger: Boolean = false,
     val chevron: Boolean = true,
     val checked: Boolean = false,
+    val badge: Pair<String, Color>? = null,
     val onClick: () -> Unit,
 ) : SItem
 
@@ -155,7 +156,7 @@ fun SettingsCard(title: String?, content: @Composable () -> Unit) {
 @Composable
 private fun RenderItem(item: SItem) {
     when (item) {
-        is SNav -> Shell(item.icon, item.label, item.sub, item.danger, item.onClick) {
+        is SNav -> Shell(item.icon, item.label, item.sub, item.danger, item.onClick, item.badge) {
             if (item.value != null) Text(item.value, fontSize = 19.sp, color = LocalContentColor.current.copy(alpha = 0.55f), modifier = Modifier.padding(end = 8.dp))
             if (item.checked) Icon(Icons.Outlined.Check, contentDescription = "Gekozen", modifier = Modifier.size(28.dp))
             else if (item.chevron) Icon(Icons.Outlined.ChevronRight, contentDescription = null, modifier = Modifier.size(22.dp))
@@ -244,6 +245,7 @@ private fun Shell(
     sub: String?,
     danger: Boolean,
     onClick: () -> Unit,
+    badge: Pair<String, Color>? = null,
     trailing: @Composable () -> Unit,
 ) {
     FocusSurface(
@@ -257,7 +259,13 @@ private fun Shell(
         showBorder = false,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
+            if (badge != null) {
+                // Klein rond logo in de kleur van de dienst (eigen ontwerp: kleur en beginletter).
+                Box(Modifier.size(34.dp).background(badge.second, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(badge.first, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+                Box(Modifier.width(20.dp))
+            } else if (icon != null) {
                 Icon(icon, contentDescription = null, tint = if (danger) Color(0xFFFF6B6B) else LocalContentColor.current, modifier = Modifier.size(30.dp))
                 Box(Modifier.width(20.dp))
             }

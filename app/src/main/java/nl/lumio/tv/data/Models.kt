@@ -77,6 +77,9 @@ data class PlayItem(
     val image: String?,
     val isLive: Boolean,
     val startMs: Long = 0L,
+    val tmdb: Int? = null,
+    val season: Int = 0,
+    val episode: Int = 0,
 )
 
 /** Een item in "Verder kijken". */
@@ -88,6 +91,9 @@ data class WatchItem(
     val image: String?,
     val positionMs: Long,
     val durationMs: Long,
+    val tmdb: Int? = null,
+    val season: Int = 0,
+    val episode: Int = 0,
 )
 
 /** Een kijkprofiel (zoals bij Netflix). `color` is een index in de kleurenlijst van de UI. */

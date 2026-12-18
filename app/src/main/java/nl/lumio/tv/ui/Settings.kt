@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Public
@@ -415,8 +416,6 @@ private fun SyncPage(back: () -> Unit) {
     val scope = rememberCoroutineScope()
     var pair by remember { mutableStateOf<nl.lumio.tv.data.PairInfo?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
-    var mdbInput by remember { mutableStateOf(false) }
-    var mdbKey by remember { mutableStateOf("") }
     val Sync = nl.lumio.tv.data.Sync
     val v = Sync.version
 
@@ -445,11 +444,11 @@ private fun SyncPage(back: () -> Unit) {
         sub = if (Sync.connected(service)) "Gekoppeld · druk om te ontkoppelen" else sub,
         value = if (Sync.connected(service)) "Aan" else null,
         chevron = false,
+        badge = if (service == nl.lumio.tv.data.Sync.TRAKT) "t" to Color(0xFFED1C24) else "S" to Color(0xFF1CA7C9),
     ) {
         note = null
         when {
             Sync.connected(service) -> { Sync.disconnect(service); note = "${Sync.label(service)} is ontkoppeld." }
-            service == nl.lumio.tv.data.Sync.MDBLIST -> mdbInput = !mdbInput
             !Sync.configured(service) -> note = "${Sync.label(service)} is nog niet ingesteld in deze build (API-sleutel ontbreekt)."
             else -> scope.launch {
                 val p = Sync.begin(service)
@@ -465,12 +464,19 @@ private fun SyncPage(back: () -> Unit) {
                 row(nl.lumio.tv.data.Sync.TRAKT, "Kijkgeschiedenis en lijsten bijhouden"),
                 row(nl.lumio.tv.data.Sync.SIMKL, "Kijkgeschiedenis en lijsten bijhouden"),
             )),
-            SSection("KOPPELEN MET EEN SLEUTEL", listOf(
-                row(nl.lumio.tv.data.Sync.MDBLIST, "Lijsten uit MDBList gebruiken"),
-            )),
         ),
-        note = note,
+        note = null,
         header = {
+            if (pair == null) note?.let { msg ->
+                val ok = msg.endsWith("gekoppeld.") && !msg.contains("ont")
+                Row(
+                    Modifier.fillMaxWidth().background(if (ok) Color(0x3329A745) else Color(0x1FFFFFFF), RoundedCornerShape(20.dp)).padding(horizontal = 22.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (ok) Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(28.dp).padding(end = 10.dp))
+                    Text(msg, fontSize = 20.sp)
+                }
+            }
             pair?.let { p ->
                 Column(Modifier.fillMaxWidth().background(Color(0x1FFFFFFF), RoundedCornerShape(24.dp)).padding(24.dp)) {
                     Text("${Sync.label(p.service)} koppelen", fontSize = 22.sp, fontWeight = FontWeight.Medium)
@@ -488,27 +494,6 @@ private fun SyncPage(back: () -> Unit) {
                         focusedContent = Color.Black,
                         showBorder = false,
                     ) { Text("Annuleren", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) }
-                }
-            }
-            if (mdbInput) {
-                Column(Modifier.fillMaxWidth().background(Color(0x1FFFFFFF), RoundedCornerShape(24.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("MDBList koppelen", fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                    Text("Je vindt je API-sleutel op mdblist.com onder Preferences.", fontSize = 17.sp, color = MutedText)
-                    Field("API-sleutel", mdbKey) { mdbKey = it }
-                    FocusSurface(
-                        onClick = {
-                            if (mdbKey.isNotBlank()) scope.launch {
-                                val err = Sync.connectMdbList(mdbKey)
-                                note = err ?: "MDBList is gekoppeld."
-                                if (err == null) { mdbInput = false; mdbKey = "" }
-                            }
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        container = Color(0x26FFFFFF),
-                        focusedContainer = Color.White,
-                        focusedContent = Color.Black,
-                        showBorder = false,
-                    ) { Text("Koppelen", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) }
                 }
             }
         },

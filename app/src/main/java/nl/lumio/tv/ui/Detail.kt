@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +39,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +65,17 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 private val ShelfColor = Color(0xFF141414)
+
+/** De achtergrond wordt zacht wazig zodra je naar beneden scrolt (cast, afleveringen). */
+@Composable
+private fun BlurredBackdrop(url: String?, blurred: Boolean) {
+    val radius by androidx.compose.animation.core.animateDpAsState(
+        if (blurred) 24.dp else 0.dp,
+        androidx.compose.animation.core.tween(450),
+        label = "blur",
+    )
+    Box(Modifier.fillMaxSize().blur(radius, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded)) { Backdrop(url) }
+}
 
 @Composable
 private fun Backdrop(url: String?) {
@@ -259,7 +273,7 @@ fun MovieDetailScreen(movie: Movie) {
     val resume = versions.firstNotNullOfOrNull { v -> Repo.continueWatching.firstOrNull { it.key == "movie:${v.id}" } }
     var picker by remember { mutableStateOf(false) }
     fun playVersion(v: Movie, start: Long) = Nav.open(
-        Overlay.Player(PlayItem("movie:${v.id}", title, "", v.url, meta?.poster ?: v.poster, false, start)),
+        Overlay.Player(PlayItem("movie:${v.id}", title, "", v.url, meta?.poster ?: v.poster, false, start, meta?.tmdbId)),
     )
     val playMovie = { start: Long ->
         val last = versions.firstOrNull { v -> resume?.key == "movie:${v.id}" }
@@ -300,7 +314,7 @@ fun MovieDetailScreen(movie: Movie) {
 
     // Eerste scherm: achtergrond met logo, knoppen en info onderaan. Naar beneden scrollen toont cast en meer.
     Box(Modifier.fillMaxSize()) {
-        Backdrop(meta?.backdrop ?: movie.poster)
+        BlurredBackdrop(meta?.backdrop ?: movie.poster, scrolled)
         Box(Modifier.fillMaxSize().background(Color(0xFF0B1115).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
@@ -326,6 +340,25 @@ fun MovieDetailScreen(movie: Movie) {
                                 }
                             }
                             FavButton("m:${movie.id}")
+                            meta?.tmdbId?.let { tid ->
+                                val seen = Repo.isWatchedMovie(tid)
+                                FocusSurface(
+                                    onClick = { Repo.setWatchedMovie(tid, !seen) },
+                                    modifier = Modifier.size(56.dp),
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    container = if (seen) Color(0xCC2E7D32) else Color(0x66000000),
+                                    focusedContainer = Color.White,
+                                    focusedContent = Color.Black,
+                                    focusedScale = 1.1f,
+                                    showBorder = false,
+                                ) {
+                                    Icon(
+                                        if (seen) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                                        contentDescription = "Bekeken",
+                                        modifier = Modifier.align(Alignment.Center).size(26.dp),
+                                    )
+                                }
+                            }
                             if (trailer != null) {
                                 FocusSurface(
                                     onClick = {
@@ -534,7 +567,7 @@ fun ShowDetailScreen(show: Show) {
     fun open(ep: Episode, start: Long) {
         Nav.open(
             Overlay.Player(
-                PlayItem("ep:${ep.id}", title, "S${ep.season} · E${ep.number}", ep.url, meta?.poster ?: show.cover, false, start),
+                PlayItem("ep:${ep.id}", title, "S${ep.season} · E${ep.number}", ep.url, meta?.poster ?: show.cover, false, start, meta?.tmdbId, ep.season, ep.number),
             ),
         )
     }
@@ -573,7 +606,7 @@ fun ShowDetailScreen(show: Show) {
     val dim by androidx.compose.animation.core.animateFloatAsState(if (scrolled) 0.66f else 0f, androidx.compose.animation.core.tween(300), label = "dim")
 
     Box(Modifier.fillMaxSize()) {
-        Backdrop(meta?.backdrop ?: show.cover)
+        BlurredBackdrop(meta?.backdrop ?: show.cover, scrolled)
         Box(Modifier.fillMaxSize().background(Color(0xFF0B1115).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
@@ -685,7 +718,7 @@ fun ShowDetailScreen(show: Show) {
                             ) {
                                 items(eps.filter { it.season == season }, key = { it.id }) { ep ->
                                     val progress = Repo.continueWatching.firstOrNull { it.key == "ep:${ep.id}" }
-                                    EpisodeCard(ep, epMeta[ep.number], progress?.let { it.positionMs.toFloat() / it.durationMs }) {
+                                    EpisodeCard(ep, epMeta[ep.number], progress?.let { it.positionMs.toFloat() / it.durationMs }, Repo.isWatchedEp(meta?.tmdbId, ep.season, ep.number)) {
                                         playEpisode(ep, progress?.positionMs ?: 0L)
                                     }
                                 }
@@ -707,7 +740,7 @@ fun ShowDetailScreen(show: Show) {
 }
 
 @Composable
-private fun EpisodeCard(ep: Episode, em: EpMeta?, progress: Float?, onClick: () -> Unit) {
+private fun EpisodeCard(ep: Episode, em: EpMeta?, progress: Float?, watched: Boolean, onClick: () -> Unit) {
     val name = em?.name?.ifBlank { null } ?: ep.title
     val overview = em?.overview?.ifBlank { null } ?: ep.plot.orEmpty()
     val still = em?.still ?: ep.image
@@ -726,6 +759,15 @@ private fun EpisodeCard(ep: Episode, em: EpMeta?, progress: Float?, onClick: () 
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (watched) {
+                Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = "Bekeken",
+                    tint = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp)
+                        .background(Color(0xCC000000), androidx.compose.foundation.shape.CircleShape),
+                )
+            }
             if (progress != null) ProgressBar(progress, Modifier.align(Alignment.BottomStart))
         }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

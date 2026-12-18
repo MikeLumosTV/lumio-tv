@@ -54,6 +54,9 @@ private var startupDone = false
 fun LumioApp() {
     val top = Nav.stack.lastOrNull()
     BackHandler(enabled = top != null) { Nav.back() }
+    LaunchedEffect(Repo.profilePicked, nl.lumio.tv.data.Sync.version) {
+        if (Repo.profilePicked) runCatching { nl.lumio.tv.data.Sync.pullAll() }
+    }
     LaunchedEffect(Unit) {
         Nav.tab = when (Repo.sget("startpage", "start")) {
             "live" -> NavTab.Live

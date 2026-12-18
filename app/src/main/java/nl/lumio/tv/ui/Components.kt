@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
@@ -123,6 +124,7 @@ fun PosterCard(
     badge: String? = null,
     wideImage: String? = null,
     logo: String? = null,
+    watched: Boolean = false,
     onFocused: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -171,6 +173,15 @@ fun PosterCard(
                         .align(Alignment.TopCenter)
                         .background(tint, RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
                         .padding(horizontal = 10.dp, vertical = 3.dp),
+                )
+            }
+            if (watched) {
+                Icon(
+                    androidx.compose.material.icons.Icons.Filled.CheckCircle,
+                    contentDescription = "Bekeken",
+                    tint = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp)
+                        .background(Color(0xCC000000), androidx.compose.foundation.shape.CircleShape),
                 )
             }
             if (progress != null) ProgressBar(progress, Modifier.align(Alignment.BottomStart))
@@ -271,6 +282,7 @@ fun MoviePoster(m: Movie, rank: Int? = null, badge: String? = null, onClick: () 
         badge = badge,
         wideImage = meta?.backdrop,
         logo = meta?.logo,
+        watched = Repo.isWatchedMovie(meta?.tmdbId),
         onFocused = { Nav.spotlight = Spot(true, m.name, m.poster); Nav.spotlightAt = System.currentTimeMillis() },
         onClick = onClick,
     )
@@ -287,6 +299,7 @@ fun ShowPoster(s: Show, rank: Int? = null, badge: String? = null, onClick: () ->
         badge = badge,
         wideImage = meta?.backdrop,
         logo = meta?.logo,
+        watched = Repo.showWatched(meta),
         onFocused = { Nav.spotlight = Spot(false, s.name, s.cover); Nav.spotlightAt = System.currentTimeMillis() },
         onClick = onClick,
     )

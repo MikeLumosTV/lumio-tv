@@ -706,15 +706,65 @@ object Repo {
     fun saveProgress(item: PlayItem, positionMs: Long, durationMs: Long) {
         if (item.isLive || durationMs <= 0) return
         continueWatching.removeAll { it.key == item.key }
+        // Bijna uit (90%) telt als bekeken: vinkje in de app en doorgeven aan gekoppelde diensten.
+        if (positionMs >= durationMs * 0.9) {
+            val id = item.tmdb
+            if (id != null) {
+                if (item.season > 0 && item.episode > 0) setWatchedEp(id, item.season, item.episode, true) else setWatchedMovie(id, true)
+            }
+        }
         // Alleen bewaren als je ver genoeg bent, maar nog niet klaar.
         if (positionMs > 15_000 && positionMs < durationMs - 30_000) {
             continueWatching.add(
                 0,
-                WatchItem(item.key, item.title, item.subtitle, item.url, item.image, positionMs, durationMs),
+                WatchItem(item.key, item.title, item.subtitle, item.url, item.image, positionMs, durationMs, item.tmdb, item.season, item.episode),
             )
         }
         while (continueWatching.size > 20) continueWatching.removeAt(continueWatching.lastIndex)
         persistProgress()
+    }
+
+    // ---- Bekeken-status (vinkjes), gesynchroniseerd met Trakt/Simkl ----------------------------
+    /** Sleutels: "m:<tmdb>" voor films en "e:<tmdb>:<seizoen>:<aflevering>" voor afleveringen. */
+    val watched = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+    private fun loadWatched() {
+        watched.clear()
+        prefs.getString(pk("watched"), "")?.split("\n")?.filter { it.isNotBlank() }?.forEach { watched[it] = true }
+    }
+
+    private fun persistWatched() {
+        prefs.edit().putString(pk("watched"), watched.keys.joinToString("\n")).apply()
+    }
+
+    fun isWatchedMovie(tmdb: Int?) = tmdb != null && watched["m:$tmdb"] == true
+    fun isWatchedEp(tmdb: Int?, season: Int, episode: Int) = tmdb != null && watched["e:$tmdb:$season:$episode"] == true
+
+    /** Een serie telt als bekeken als alle afleveringen (volgens TMDB) bekeken zijn. */
+    fun showWatched(meta: Meta?): Boolean {
+        val total = meta?.episodes ?: return false
+        if (total <= 0) return false
+        val prefix = "e:${meta.tmdbId}:"
+        return watched.keys.count { it.startsWith(prefix) } >= total
+    }
+
+    fun setWatchedMovie(tmdb: Int, on: Boolean) {
+        if (on) watched["m:$tmdb"] = true else watched.remove("m:$tmdb")
+        persistWatched()
+        Sync.push(tmdb, 0, 0, on)
+    }
+
+    fun setWatchedEp(tmdb: Int, season: Int, episode: Int, on: Boolean) {
+        if (on) watched["e:$tmdb:$season:$episode"] = true else watched.remove("e:$tmdb:$season:$episode")
+        persistWatched()
+        Sync.push(tmdb, season, episode, on)
+    }
+
+    /** Voegt bekeken items toe die van een gekoppelde dienst komen (zonder terug te sturen). */
+    fun mergeWatched(keys: Collection<String>) {
+        var changed = false
+        keys.forEach { if (watched.put(it, true) == null) changed = true }
+        if (changed) persistWatched()
     }
 
     private fun persistProgress() {
@@ -724,13 +774,15 @@ object Repo {
                 JSONObject()
                     .put("key", w.key).put("title", w.title).put("subtitle", w.subtitle)
                     .put("url", w.url).put("image", w.image ?: JSONObject.NULL)
-                    .put("pos", w.positionMs).put("dur", w.durationMs),
+                    .put("pos", w.positionMs).put("dur", w.durationMs)
+                    .put("tmdb", w.tmdb ?: JSONObject.NULL).put("season", w.season).put("episode", w.episode),
             )
         }
         prefs.edit().putString(pk("progress"), arr.toString()).apply()
     }
 
     private fun loadProgress() {
+        loadWatched()
         val text = prefs.getString(pk("progress"), null) ?: return
         try {
             val arr = JSONArray(text)
@@ -744,6 +796,9 @@ object Repo {
                     image = o.s("image"),
                     positionMs = o.optLong("pos"),
                     durationMs = o.optLong("dur"),
+                    tmdb = if (o.isNull("tmdb")) null else o.optInt("tmdb"),
+                    season = o.optInt("season"),
+                    episode = o.optInt("episode"),
                 )
             }
         } catch (e: Exception) {
