@@ -25,6 +25,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -106,9 +110,11 @@ fun HomeScreen() {
     val visibleRows = remember(rows) { rows.filter { it.visible } }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var watchMenu by remember { mutableStateOf<WatchItem?>(null) }
+    androidx.activity.compose.BackHandler(enabled = watchMenu != null) { watchMenu = null }
     val atTop by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 120 } }
-    androidx.compose.runtime.SideEffect { Nav.heroAtTop = atTop }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.heroAtTop = false } }
+    androidx.compose.runtime.SideEffect { Nav.heroAtTop = atTop; Nav.barHidden = !atTop }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.heroAtTop = false; Nav.barHidden = false } }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -125,7 +131,7 @@ fun HomeScreen() {
             when (p.id) {
                 "continue" -> {
                     if (Repo.continueWatching.isNotEmpty()) {
-                        ContentRow("Verder kijken", Repo.continueWatching.toList()) { w -> WatchCard(w) }
+                        ContentRow("Verder kijken", Repo.continueWatching.toList()) { w -> WatchCard(w) { watchMenu = w } }
                     }
                     val favItems = remember(Repo.favorites.toList(), c.movies, c.shows) {
                         Repo.favorites.mapNotNull { k ->
@@ -193,6 +199,47 @@ fun HomeScreen() {
         }
         item { ManageButton("home") }
         }
+        watchMenu?.let { w -> WatchMenu(w) { watchMenu = null } }
+    }
+}
+
+/** Dropdown bij lang indrukken van een kaart in Verder kijken. */
+@Composable
+private fun WatchMenu(w: WatchItem, onClose: () -> Unit) {
+    val first = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(w.key) { runCatching { first.requestFocus() } }
+    val c = Repo.catalog
+    val isMovie = w.key.startsWith("movie:")
+    val movie = if (isMovie) c.movies.firstOrNull { "movie:${it.id}" == w.key } else null
+    val show = if (!isMovie) c.shows.firstOrNull { it.name == w.title } else null
+    fun play(from: Long) {
+        onClose()
+        Nav.open(Overlay.Player(PlayItem(w.key, w.title, w.subtitle, w.url, w.image, false, from, w.tmdb, w.season, w.episode)))
+    }
+    Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .width(340.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF3C4064))
+                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(20.dp))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(w.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 4.dp))
+            MenuAction("Hervatten", Icons.Filled.PlayArrow, modifier = Modifier.focusRequester(first)) { play(w.positionMs) }
+            MenuAction("Vanaf begin", Icons.Outlined.Replay) { play(0L) }
+            if (movie != null || show != null) {
+                MenuAction("Meer info", Icons.Outlined.Info) {
+                    onClose()
+                    if (movie != null) Nav.open(Overlay.MovieDetail(movie)) else Nav.open(Overlay.ShowDetail(show!!))
+                }
+            }
+            MenuAction("Verwijderen uit Verder kijken", Icons.Outlined.Delete, danger = true) {
+                Repo.removeProgress(w.key)
+                onClose()
+            }
+        }
     }
 }
 
@@ -241,7 +288,7 @@ private fun SpotlightActions(modifier: Modifier) {
 }
 
 @Composable
-private fun WatchCard(w: WatchItem) {
+private fun WatchCard(w: WatchItem, onLong: () -> Unit) {
     val isMovie = w.key.startsWith("movie:")
     val meta = rememberMeta(isMovie, w.title)
     val rest = ((w.durationMs - w.positionMs) / 60000).toInt()
@@ -252,6 +299,7 @@ private fun WatchCard(w: WatchItem) {
         subtitle = subtitle,
         progress = w.positionMs.toFloat() / w.durationMs,
         logo = meta?.logo,
+        onLongClick = onLong,
     ) {
         val movie = if (w.key.startsWith("movie:")) Repo.catalog.movies.firstOrNull { "movie:${it.id}" == w.key } else null
         if (movie != null && !Repo.sbool("src_continue", true)) {

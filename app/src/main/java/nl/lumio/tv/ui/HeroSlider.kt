@@ -86,7 +86,7 @@ private fun rememberSlides(): List<Slide> {
 }
 
 /** Hoogte van de slide, gemeten vanaf de bovenkant van het scherm. Het achterliggende deel loopt tot achter het menu. */
-private val HeroHeight = 440.dp
+private val HeroHeight = 480.dp
 private val TopPad = 110.dp
 
 @Composable
@@ -152,7 +152,7 @@ private fun SlideContent(sl: Slide, pos: Int, total: Int, onPrev: () -> Unit, on
                 ),
             ),
         )
-        Column(Modifier.padding(start = 72.dp, top = 150.dp).width(560.dp)) {
+        Column(Modifier.padding(start = 72.dp, top = 190.dp).width(560.dp)) {
             Text("AANBEVOLEN VOOR JOU", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE8C97A), letterSpacing = 2.sp)
             Text(title, fontSize = 48.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             if (line.isNotEmpty()) Text(line, fontSize = 16.sp, color = Color(0xFFE0E3EE), modifier = Modifier.padding(top = 8.dp))
@@ -161,7 +161,7 @@ private fun SlideContent(sl: Slide, pos: Int, total: Int, onPrev: () -> Unit, on
             }
         }
         Row(
-            Modifier.align(Alignment.TopStart).padding(start = 72.dp, top = 352.dp).onFocusChanged { onFocus(it.hasFocus) },
+            Modifier.align(Alignment.TopStart).padding(start = 72.dp, top = 392.dp).onFocusChanged { onFocus(it.hasFocus) },
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -201,7 +201,7 @@ private fun SlideContent(sl: Slide, pos: Int, total: Int, onPrev: () -> Unit, on
                 }
             }
         }
-        Row(Modifier.align(Alignment.TopEnd).padding(end = 72.dp, top = 372.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.TopEnd).padding(end = 72.dp, top = 412.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             for (i in 0 until total) {
                 Box(
                     Modifier

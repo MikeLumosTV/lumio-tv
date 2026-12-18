@@ -76,7 +76,7 @@ fun SearchScreen() {
         if (debounced.length < 2) emptyList() else c.channels.filter { it.name.contains(debounced, ignoreCase = true) }.take(30)
     }
 
-    Column(Modifier.fillMaxSize().padding(top = 100.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().padding(top = 128.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val voice = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
             val text = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!text.isNullOrBlank()) query = text

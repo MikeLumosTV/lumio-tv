@@ -936,6 +936,11 @@ object Repo {
         if (changed) persistWatched()
     }
 
+    fun removeProgress(key: String) {
+        continueWatching.removeAll { it.key == key }
+        persistProgress()
+    }
+
     private fun persistProgress() {
         val arr = JSONArray()
         continueWatching.forEach { w ->

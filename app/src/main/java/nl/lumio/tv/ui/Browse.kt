@@ -37,7 +37,11 @@ fun MoviesScreen() {
     }
     val rows = catPrefs("films", rememberRowDefs("films"))
     val noMissing = hideMissing()
-    LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), contentPadding = PaddingValues(top = 132.dp, bottom = 48.dp)) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val away by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 60 } }
+    androidx.compose.runtime.SideEffect { Nav.barHidden = away }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.barHidden = false } }
+    LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), state = listState, contentPadding = PaddingValues(top = 156.dp, bottom = 48.dp)) {
         item { GenreFilter(true) }
         items(rows.filter { it.visible }, key = { it.id }) { p ->
             when {
@@ -84,7 +88,11 @@ fun ShowsScreen() {
     }
     val rows = catPrefs("series", rememberRowDefs("series"))
     val noMissing = hideMissing()
-    LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), contentPadding = PaddingValues(top = 132.dp, bottom = 48.dp)) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val away by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 60 } }
+    androidx.compose.runtime.SideEffect { Nav.barHidden = away }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.barHidden = false } }
+    LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), state = listState, contentPadding = PaddingValues(top = 156.dp, bottom = 48.dp)) {
         item { GenreFilter(false) }
         items(rows.filter { it.visible }, key = { it.id }) { p ->
             when {

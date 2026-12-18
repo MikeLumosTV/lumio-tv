@@ -112,7 +112,6 @@ fun LumioApp() {
             ProfileScreen()
             return@Box
         }
-        if (top !is Overlay.Player) UpdateDialog()
         androidx.compose.animation.AnimatedContent(
             targetState = top,
             modifier = Modifier.fillMaxSize(),
@@ -167,6 +166,7 @@ fun LumioApp() {
                 }
             }
         }
+        if (top !is Overlay.Player) UpdateDialog()
     }
 }
 
@@ -209,7 +209,8 @@ private fun menuEntries(): List<NavEntry> = buildList {
 /** Menubalk bovenaan: profiel links, pil met tabs in het midden, klok rechts. */
 @Composable
 fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(top = 26.dp)) {
+    val hide by androidx.compose.animation.core.animateFloatAsState(if (Nav.barHidden) 1f else 0f, androidx.compose.animation.core.tween(260), label = "balk")
+    Box(modifier.fillMaxWidth().graphicsLayer { translationY = -hide * 170.dp.toPx(); alpha = 1f - hide }.padding(top = 26.dp)) {
         // Vaste achtergrond achter de menubalk: posters schuiven eronder door in plaats van eroverheen.
         // Bovenaan Start laat de slide de balk zelf achtergrond geven; zodra je scrolt komt de vaste achtergrond terug.
         val scrimAlpha by androidx.compose.animation.core.animateFloatAsState(if (Nav.heroAtTop) 0f else 1f, androidx.compose.animation.core.tween(250), label = "scrim")
@@ -252,7 +253,8 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
             Text(prof?.name.orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
         // Rechtsboven: datum en "playlist actief", of tijdens het bijwerken de voortgang. Ze wisselen met een zachte overgang.
-        val topMode = if (Repo.syncText != null) 1 else if (Repo.expiryNotice != null) 2 else if (Repo.appExpiryNotice != null) 3 else 0
+        // De updatemelding gaat nooit vanzelf weg: alleen Negeer of Installeren haalt hem weg, en andere meldingen schuiven er niet overheen.
+        val topMode = if (nl.lumio.tv.data.Updater.showBadge) 4 else if (Repo.syncText != null) 1 else if (Repo.expiryNotice != null) 2 else if (Repo.appExpiryNotice != null) 3 else 0
         // De verloopmeldingen blijven 8 seconden staan en gaan dan vanzelf weg; daarna komt de datum terug.
         LaunchedEffect(topMode) {
             when (topMode) {
@@ -271,7 +273,7 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
             modifier = Modifier.align(Alignment.CenterEnd).padding(end = 72.dp),
             label = "topRight"
         ) { mode ->
-          if (mode == 1) SyncBadge() else if (mode == 2) ExpiryStatus() else if (mode == 3) AppAccountStatus() else
+          if (mode == 1) SyncBadge() else if (mode == 2) ExpiryStatus() else if (mode == 3) AppAccountStatus() else if (mode == 4) UpdateBadge() else
         Column(horizontalAlignment = Alignment.End) {
             val date = remember { java.text.SimpleDateFormat("EEEE d MMM", java.util.Locale("nl", "NL")).format(java.util.Date()).replaceFirstChar { it.uppercase() } }
             Text(date, fontSize = 17.sp, fontWeight = FontWeight.Medium)

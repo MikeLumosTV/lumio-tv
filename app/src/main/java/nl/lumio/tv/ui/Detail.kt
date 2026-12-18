@@ -339,7 +339,7 @@ fun MovieDetailScreen(movie: Movie) {
         Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
-                Box(Modifier.fillParentMaxHeight(0.62f).fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
                     Column(Modifier.align(Alignment.TopStart).padding(start = 67.dp, top = 58.dp).width(780.dp)) {
                         Text(title, fontSize = 40.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val yearLine = listOfNotNull(

@@ -261,7 +261,7 @@ private fun Sidebar(folders: List<FolderDef>, currentKey: String, focus: FocusRe
     LazyColumn(
         state = state,
         modifier = Modifier.width(300.dp).fillMaxHeight(),
-        contentPadding = PaddingValues(start = 24.dp, end = 12.dp, top = 132.dp, bottom = 40.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 12.dp, top = 156.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items(folders, key = { it.key }) { f ->
@@ -317,7 +317,7 @@ private fun ListMode(
     val now = rememberNowSec()
     val focusIdx = folder.channels.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = focusIdx)
-    Row(Modifier.fillMaxSize().padding(top = 124.dp, start = if (sidebar) 8.dp else 48.dp, end = 48.dp, bottom = 16.dp)) {
+    Row(Modifier.fillMaxSize().padding(top = 148.dp, start = if (sidebar) 8.dp else 48.dp, end = 48.dp, bottom = 16.dp)) {
         Column(Modifier.width(if (sidebar) 380.dp else 466.dp)) {
             Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(folder.title.uppercase(), fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -501,7 +501,7 @@ private fun GuideMode(
     val focusIdx = folder.channels.indexOfFirst { it.id == selected?.id }.coerceAtLeast(0)
     val state = rememberLazyListState(initialFirstVisibleItemIndex = focusIdx)
 
-    Column(Modifier.fillMaxSize().padding(top = 124.dp)) {
+    Column(Modifier.fillMaxSize().padding(top = 148.dp)) {
         // Bovenaan: live preview links, zender, programma en beschrijving rechts.
         Row(Modifier.fillMaxWidth().height(184.dp).padding(horizontal = 34.dp), verticalAlignment = Alignment.Top) {
             if (shown != null) {

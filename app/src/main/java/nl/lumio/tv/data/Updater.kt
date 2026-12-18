@@ -14,7 +14,7 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 
-class UpdateInfo(val code: Int, val name: String, val url: String, val notes: String)
+class UpdateInfo(val code: Int, val name: String, val url: String, val notes: String, val size: Long = 0L)
 
 /** Zoekt op GitHub (Releases) naar een nieuwere versie en installeert die. */
 object Updater {
@@ -26,7 +26,16 @@ object Updater {
     var progress by mutableStateOf<Float?>(null)
         private set
     var message by mutableStateOf<String?>(null)
-    private var shown = false
+    /** Versiecode die je met "Negeer" hebt weggedrukt; die update komt niet meer terug in beeld. */
+    var ignoredCode by mutableStateOf(0)
+        private set
+    val showBadge get() = available?.let { it.code != ignoredCode } == true
+
+    fun ignore() {
+        val u = available ?: return
+        ignoredCode = u.code
+        Repo.sput("upd_ignored", u.code.toString())
+    }
 
     val enabled get() = BuildConfig.UPDATE_REPO.isNotBlank()
 
@@ -51,16 +60,19 @@ object Updater {
                     val code = o.optString("tag_name").trim().removePrefix("v").toIntOrNull() ?: return@use null
                     val assets = o.optJSONArray("assets")
                     var url: String? = null
+                    var size = 0L
                     if (assets != null) for (i in 0 until assets.length()) {
                         val a = assets.getJSONObject(i)
-                        if (a.optString("name").endsWith(".apk", true)) { url = a.optString("browser_download_url"); break }
+                        if (a.optString("name").endsWith(".apk", true)) { url = a.optString("browser_download_url"); size = a.optLong("size"); break }
                     }
-                    if (url == null) null else UpdateInfo(code, o.optString("name").ifBlank { "Versie $code" }.removePrefix("Lumio TV "), url, o.optString("body"))
+                    if (url == null) null else UpdateInfo(code, o.optString("name").ifBlank { "Versie $code" }.removePrefix("Lumio TV "), url, o.optString("body"), size)
                 }
             }
             if (info != null && info.code > BuildConfig.VERSION_CODE) {
                 available = info
-                if (!shown || userAsked) { dialog = true; shown = true }
+                ignoredCode = Repo.sget("upd_ignored", "0").toIntOrNull() ?: 0
+                // Bij het opstarten alleen de melding rechtsboven; het infoscherm opent pas als je erop drukt of zelf controleert.
+                if (userAsked) dialog = true
             } else {
                 available = null
                 if (userAsked) message = "Je hebt de nieuwste versie (${BuildConfig.VERSION_NAME})."

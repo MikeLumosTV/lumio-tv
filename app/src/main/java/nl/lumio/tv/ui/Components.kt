@@ -236,10 +236,12 @@ fun LandscapeCard(
     subtitle: String?,
     progress: Float? = null,
     logo: String? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     FocusSurface(
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = Modifier.width(280.dp).height(158.dp),
         shape = RoundedCornerShape(16.dp),
     ) {
