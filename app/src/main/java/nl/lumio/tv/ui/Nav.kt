@@ -34,6 +34,10 @@ object Nav {
     var addingPlaylist by mutableStateOf(false)
     var settingsPage by mutableStateOf<String?>(null)
     val stack = mutableStateListOf<Overlay>()
+    /** Zit op de lijst met rijen van het huidige scherm; het menu stuurt de focus hierheen bij "omlaag". */
+    var spotlight by mutableStateOf<Spot?>(null)
+    var spotlightAt = 0L
+    val contentFocus = androidx.compose.ui.focus.FocusRequester()
 
     fun open(o: Overlay) {
         if (o is Overlay.Player && launchExternal(o.item)) return

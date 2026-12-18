@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -35,7 +36,11 @@ fun UpdateDialog() {
     val scope = rememberCoroutineScope()
     val fr = remember { FocusRequester() }
     val busy = Updater.progress != null
-    Dialog(onDismissRequest = { if (!busy) Updater.dialog = false }) {
+    androidx.activity.compose.BackHandler(enabled = !busy) { Updater.dialog = false }
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxSize().background(Color(0xB3000000)),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             Modifier.width(620.dp).background(Color(0xF2262A2D), RoundedCornerShape(28.dp)).padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

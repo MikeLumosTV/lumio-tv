@@ -82,7 +82,7 @@ private fun fmtTime(sec: Long) = TimeFmt.format(Date(sec * 1000))
 /** Eerste keer OK: preview in beeld. Nogmaals OK op dezelfde zender: volledig scherm. */
 private fun openChannel(ch: Channel) {
     if (Repo.liveSelected == ch.id) {
-        Nav.open(Overlay.Player(PlayItem("live:${ch.id}", ch.name, "Live", ch.url, ch.logo, true)))
+        Nav.open(Overlay.Player(PlayItem("live:${ch.id}", ch.label, "Live", ch.url, ch.logo, true)))
     } else {
         Repo.liveSelected = ch.id
     }
@@ -295,7 +295,7 @@ private fun ChannelRow(ch: Channel, selected: Boolean, now: Long, modifier: Modi
                 }
             }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(ch.name.uppercase(), fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ch.label.uppercase(), fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     current?.title ?: if (epg == null) "" else "Live",
                     fontSize = 15.sp,
@@ -379,7 +379,7 @@ private fun PreviewBox(ch: Channel, playing: Boolean, modifier: Modifier) {
 @Composable
 private fun InfoCard(ch: Channel, current: EpgItem?, loading: Boolean, now: Long, descLines: Int, modifier: Modifier) {
     Column(modifier.background(Color(0x33FFFFFF), RoundedCornerShape(18.dp)).padding(18.dp)) {
-        Text(current?.title ?: ch.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(current?.title ?: ch.label, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val desc = when {
             current != null -> current.description
             loading -> "Programma laden…"
@@ -458,7 +458,7 @@ private fun GuideMode(
                             if (shown.logo != null) AsyncImage(model = shown.logo, contentDescription = shown.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                         }
                         Column(Modifier.padding(start = 14.dp)) {
-                            Text(shown.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(shown.label, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(current?.title ?: if (epg == null) "" else "Live", fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (current != null) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -552,7 +552,7 @@ private fun GuideRow(
                         AsyncImage(model = ch.logo, contentDescription = ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(3.dp))
                     }
                 } else {
-                    Text(ch.name, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(4.dp))
+                    Text(ch.label, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(4.dp))
                 }
             }
         }
@@ -561,7 +561,7 @@ private fun GuideRow(
             Box(Modifier.width(totalWidth).fillMaxHeight()) {
                 val items = epg.orEmpty().filter { it.end > startSec }
                 if (items.isEmpty()) {
-                    ProgramBlock(0.dp, DP_PER_MIN * 120, if (epg == null) "…" else "Live kijken", ch.name, color) { openChannel(ch) }
+                    ProgramBlock(0.dp, DP_PER_MIN * 120, if (epg == null) "…" else "Live kijken", ch.label, color) { openChannel(ch) }
                 } else {
                     items.forEach { p ->
                         val x0 = (((p.start - startSec).coerceAtLeast(0)) / 60f) * DP_PER_MIN.value

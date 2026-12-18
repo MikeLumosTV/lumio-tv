@@ -1,6 +1,12 @@
 package nl.lumio.tv.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.tv.material3.LocalContentColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,60 +99,104 @@ private val Parents = mapOf(
 @Composable
 fun SettingsScreen() {
     val page = Nav.settingsPage
+    val cur = page ?: "connections"
     BackHandler(enabled = page != null) { Nav.settingsPage = Parents[page] }
     val back = { Nav.settingsPage = Parents[page] }
-    when (page) {
-        null -> SettingsHub()
-        "connections" -> ConnectionsPage(back)
-        "add" -> AddAccountPage(back)
-        "xtream" -> ConnectionScreen(initialType = "xtream", onConnected = { Nav.settingsPage = "connections" }) { back() }
-        "m3u" -> ConnectionScreen(initialType = "m3u", onConnected = { Nav.settingsPage = "connections" }) { back() }
-        "edit" -> ConnectionScreen(onConnected = { Nav.settingsPage = "account" }) { back() }
-        "account" -> AccountPage(back)
-        "account_info" -> AccountInfoPage(back)
-        "epg_sources" -> EpgSourcesPage(back)
-        "themes" -> ThemesPage(back)
-        "content" -> ContentPage(back)
-        "downloads" -> SettingsPage("Downloads", back, listOf(SSection(null, listOf(sToggle("Alleen via wifi downloaden", "dl_wifi", true)))), note = "Downloaden voor offline kijken komt in een latere versie.")
-        "storage" -> StoragePage(back)
-        "player" -> PlayerSettingsPage(back)
-        "subtitles" -> SubtitlesPage(back)
-        "watch" -> WatchStatusPage(back)
-        "notifications" -> NotificationsPage(back)
-        "about" -> AboutPage(back)
-        "appearance" -> AppearancePage(back)
+    // Tv-indeling: links de categorieën, rechts de inhoud van de gekozen categorie.
+    Row(Modifier.fillMaxSize().padding(top = 96.dp, start = 64.dp)) {
+        SettingsRail(topOf(cur))
+        Box(Modifier.weight(1f).fillMaxHeight().padding(start = 24.dp)) {
+            when (cur) {
+                "connections" -> ConnectionsPage(back)
+                "add" -> AddAccountPage(back)
+                "xtream" -> ConnectionScreen(initialType = "xtream", inPane = true, onConnected = { Nav.settingsPage = "connections" }) { back() }
+                "m3u" -> ConnectionScreen(initialType = "m3u", inPane = true, onConnected = { Nav.settingsPage = "connections" }) { back() }
+                "edit" -> ConnectionScreen(inPane = true, onConnected = { Nav.settingsPage = "account" }) { back() }
+                "account" -> AccountPage(back)
+                "account_info" -> AccountInfoPage(back)
+                "epg_sources" -> EpgSourcesPage(back)
+                "themes" -> ThemesPage(back)
+                "content" -> ContentPage(back)
+                "downloads" -> SettingsPage("Downloads", back, listOf(SSection(null, listOf(sToggle("Alleen via wifi downloaden", "dl_wifi", true)))), note = "Downloaden voor offline kijken komt in een latere versie.")
+                "storage" -> StoragePage(back)
+                "player" -> PlayerSettingsPage(back)
+                "subtitles" -> SubtitlesPage(back)
+                "watch" -> WatchStatusPage(back)
+                "notifications" -> NotificationsPage(back)
+                "about" -> AboutPage(back)
+                "appearance" -> AppearancePage(back)
+            }
+        }
     }
 }
 
-// ---- Hoofdmenu --------------------------------------------------------------------------
+private val TopOfPage = mapOf(
+    "add" to "connections", "xtream" to "connections", "m3u" to "connections", "edit" to "connections",
+    "account" to "connections", "account_info" to "connections", "epg_sources" to "connections",
+    "themes" to "appearance",
+)
+private fun topOf(p: String) = TopOfPage[p] ?: p
+
+private class RailItem(val page: String?, val icon: ImageVector, val label: String, val value: String? = null)
 
 @Composable
-private fun SettingsHub() {
-    SettingsPage(
-        "Instellingen", null,
-        listOf(
-            SSection("MEDIA", listOf(
-                SNav(Icons.Outlined.Link, "Verbindingen") { Nav.settingsPage = "connections" },
-                SNav(Icons.Outlined.Sync, "Inhoud") { Nav.settingsPage = "content" },
-                SNav(Icons.Outlined.Download, "Downloads") { Nav.settingsPage = "downloads" },
-                SNav(Icons.Outlined.Storage, "Opslag") { Nav.settingsPage = "storage" },
-            )),
-            SSection("AFSPEELOPTIES", listOf(
-                SNav(Icons.Outlined.Tv, "Speler") { Nav.settingsPage = "player" },
-                SNav(Icons.Outlined.Subtitles, "Ondertitels") { Nav.settingsPage = "subtitles" },
-                SNav(Icons.Outlined.CheckCircle, "Kijkstatus") { Nav.settingsPage = "watch" },
-            )),
-            SSection("PERSONALISATIE", listOf(
-                SNav(Icons.Outlined.Group, "Profielen", value = Repo.activeProfile?.name) { Repo.profilePicked = false },
-                SNav(Icons.Outlined.AutoFixHigh, "Uiterlijk") { Nav.settingsPage = "appearance" },
-                SNav(Icons.Outlined.Notifications, "Meldingen") { Nav.settingsPage = "notifications" },
-            )),
-            SSection(null, listOf(
-                SNav(Icons.Outlined.Info, "Over") { Nav.settingsPage = "about" },
-            )),
+private fun SettingsRail(current: String) {
+    val groups = listOf(
+        "MEDIA" to listOf(
+            RailItem("connections", Icons.Outlined.Link, "Verbindingen"),
+            RailItem("content", Icons.Outlined.Sync, "Inhoud"),
+            RailItem("downloads", Icons.Outlined.Download, "Downloads"),
+            RailItem("storage", Icons.Outlined.Storage, "Opslag"),
         ),
-        note = "Titels, posters en scores komen van TMDB. Deze app wordt niet gesteund of gecertificeerd door TMDB.",
+        "AFSPEELOPTIES" to listOf(
+            RailItem("player", Icons.Outlined.Tv, "Speler"),
+            RailItem("subtitles", Icons.Outlined.Subtitles, "Ondertitels"),
+            RailItem("watch", Icons.Outlined.CheckCircle, "Kijkstatus"),
+        ),
+        "PERSONALISATIE" to listOf(
+            RailItem(null, Icons.Outlined.Group, "Profielen", Repo.activeProfile?.name),
+            RailItem("appearance", Icons.Outlined.AutoFixHigh, "Uiterlijk"),
+            RailItem("notifications", Icons.Outlined.Notifications, "Meldingen"),
+        ),
+        null to listOf(RailItem("about", Icons.Outlined.Info, "Over")),
     )
+    Column(
+        Modifier
+            .width(340.dp)
+            .fillMaxHeight()
+            .focusRequester(Nav.contentFocus)
+            .focusGroup()
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Text("Instellingen", fontSize = 34.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, bottom = 14.dp))
+        groups.forEach { (title, items) ->
+            if (title != null) {
+                Text(title, fontSize = 14.sp, letterSpacing = 2.sp, color = Color(0xFF9AA3A9), fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp))
+            }
+            items.forEach { it ->
+                val selected = it.page != null && it.page == current
+                FocusSurface(
+                    onClick = { if (it.page == null) Repo.profilePicked = false else Nav.settingsPage = it.page },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp)
+                        .onFocusChanged { f -> if (f.hasFocus && it.page != null && it.page != current) Nav.settingsPage = it.page },
+                    shape = RoundedCornerShape(16.dp),
+                    container = if (selected) Color(0x33FFFFFF) else Color.Transparent,
+                    focusedContainer = Color.White,
+                    focusedContent = Color.Black,
+                    focusedScale = 1.02f,
+                    showBorder = false,
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(it.icon, contentDescription = null, modifier = Modifier.size(26.dp))
+                        Text(it.label, fontSize = 21.sp, modifier = Modifier.padding(start = 14.dp).weight(1f))
+                        if (it.value != null) Text(it.value, fontSize = 16.sp, color = LocalContentColor.current.copy(alpha = 0.55f))
+                    }
+                }
+            }
+        }
+    }
 }
 
 // ---- Verbindingen -----------------------------------------------------------------------
@@ -447,7 +497,7 @@ private fun AppearancePage(back: () -> Unit) {
 }
 
 @Composable
-internal fun ConnectionScreen(initialType: String? = null, onConnected: (() -> Unit)? = null, onDone: () -> Unit) {
+internal fun ConnectionScreen(initialType: String? = null, inPane: Boolean = false, onConnected: (() -> Unit)? = null, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val current = Repo.sources.firstOrNull { it.id == Repo.editingId }
     var plName by remember { mutableStateOf(current?.name.orEmpty()) }
@@ -462,7 +512,7 @@ internal fun ConnectionScreen(initialType: String? = null, onConnected: (() -> U
     Column(
         Modifier
             .fillMaxSize()
-            .padding(top = 100.dp, start = 160.dp, end = 160.dp)
+            .padding(top = if (inPane) 0.dp else 100.dp, start = if (inPane) 12.dp else 160.dp, end = if (inPane) 72.dp else 160.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {

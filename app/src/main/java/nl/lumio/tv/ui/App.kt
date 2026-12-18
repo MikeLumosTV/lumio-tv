@@ -19,6 +19,12 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,45 +96,59 @@ fun LumioApp() {
             return@Box
         }
         if (top !is Overlay.Player) UpdateDialog()
-        when (top) {
-            is Overlay.Player -> PlayerScreen(top.item)
-            is Overlay.MovieDetail -> MovieDetailScreen(top.movie)
-            is Overlay.ShowDetail -> ShowDetailScreen(top.show)
-            is Overlay.ManageRows -> ManageRowsScreen(top.screen)
-            Overlay.ManageContent -> ManageContentScreen()
-            is Overlay.Search -> {
-                SearchScreen()
-                TopBar(searchActive = true, modifier = Modifier.align(Alignment.TopCenter))
-            }
-            null -> {
-                val needsSetup = Repo.source == null && Nav.tab != NavTab.Settings
-                when {
-                    needsSetup -> EmptyState("Voeg eerst je bron toe bij Instellingen › Verbindingen.")
-                    else -> when (Nav.tab) {
-                        NavTab.Start -> HomeScreen()
-                        NavTab.Live -> LiveScreen()
-                        NavTab.Series -> ShowsScreen()
-                        NavTab.Films -> MoviesScreen()
-                        NavTab.Settings -> SettingsScreen()
+        androidx.compose.animation.AnimatedContent(
+            targetState = top,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300, delayMillis = 60)) +
+                    androidx.compose.animation.scaleIn(initialScale = 0.95f, animationSpec = androidx.compose.animation.core.tween(300, delayMillis = 60))) togetherWith
+                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200)) +
+                        androidx.compose.animation.scaleOut(targetScale = 1.04f, animationSpec = androidx.compose.animation.core.tween(200)))
+            },
+            label = "schermen",
+        ) { t ->
+            Box(Modifier.fillMaxSize()) {
+                when (t) {
+                    is Overlay.Player -> PlayerScreen(t.item)
+                    is Overlay.MovieDetail -> MovieDetailScreen(t.movie)
+                    is Overlay.ShowDetail -> ShowDetailScreen(t.show)
+                    is Overlay.ManageRows -> ManageRowsScreen(t.screen)
+                    Overlay.ManageContent -> ManageContentScreen()
+                    is Overlay.Search -> {
+                        SearchScreen()
+                        TopBar(searchActive = true, modifier = Modifier.align(Alignment.TopCenter))
                     }
-                }
-                TopBar(searchActive = false, modifier = Modifier.align(Alignment.TopCenter))
-                androidx.compose.foundation.layout.Column(
-                    Modifier.align(Alignment.TopEnd).padding(top = 84.dp, end = 100.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SyncBadge()
-                    ExpiryBadge()
-                }
-                if (Repo.error != null && Nav.tab != NavTab.Settings) {
-                    Text(
-                        Repo.error.orEmpty(),
-                        fontSize = 16.sp,
-                        color = Color(0xFFFF8A80),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
-                    )
+                    null -> {
+                        val needsSetup = Repo.source == null && Nav.tab != NavTab.Settings
+                        when {
+                            needsSetup -> EmptyState("Voeg eerst je bron toe bij Instellingen › Verbindingen.")
+                            else -> when (Nav.tab) {
+                                NavTab.Start -> HomeScreen()
+                                NavTab.Live -> LiveScreen()
+                                NavTab.Series -> ShowsScreen()
+                                NavTab.Films -> MoviesScreen()
+                                NavTab.Settings -> SettingsScreen()
+                            }
+                        }
+                        TopBar(searchActive = false, modifier = Modifier.align(Alignment.TopCenter))
+                        androidx.compose.foundation.layout.Column(
+                            Modifier.align(Alignment.TopEnd).padding(top = 84.dp, end = 72.dp),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SyncBadge()
+                            ExpiryBadge()
+                        }
+                        if (Repo.error != null && Nav.tab != NavTab.Settings) {
+                            Text(
+                                Repo.error.orEmpty(),
+                                fontSize = 16.sp,
+                                color = Color(0xFFFF8A80),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -163,7 +183,7 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
             onClick = { Repo.profilePicked = false },
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 120.dp)
+                .padding(start = 72.dp)
                 .size(48.dp),
             shape = CircleShape,
             container = prof?.tint() ?: Color(0xFF8A6A4A),
@@ -177,7 +197,12 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
                 .align(Alignment.Center)
                 .clip(RoundedCornerShape(26.dp))
                 .background(Color(0x59000000))
-                .padding(5.dp),
+                .padding(5.dp)
+                .onPreviewKeyEvent { ev ->
+                    if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) {
+                        runCatching { Nav.contentFocus.requestFocus(); true }.getOrDefault(false)
+                    } else false
+                },
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             menuEntries().forEach { e ->
@@ -210,7 +235,7 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
                 }
             }
         }
-        Clock(Modifier.align(Alignment.CenterEnd).padding(end = 100.dp))
+        Clock(Modifier.align(Alignment.CenterEnd).padding(end = 72.dp))
     }
 }
 

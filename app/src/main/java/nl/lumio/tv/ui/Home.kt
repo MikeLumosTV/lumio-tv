@@ -1,6 +1,8 @@
 package nl.lumio.tv.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,22 +46,49 @@ import nl.lumio.tv.data.Repo
 import nl.lumio.tv.data.TitleCleaner
 import nl.lumio.tv.data.WatchItem
 
+data class Spot(val movie: Boolean, val name: String, val fallback: String?)
+
 @Composable
 fun HomeScreen() {
     val c = Repo.catalog
+    val first = remember(c.movies, Repo.trendingMovies) {
+        (Repo.trendingMovies.ifEmpty { c.movies.filter { it.poster != null } }).firstOrNull()
+    }
     val featured = remember(c.movies, Repo.trendingMovies) {
         Repo.trendingMovies.ifEmpty { c.movies.filter { it.poster != null }.take(6) }.take(6)
     }
-    val rows = Repo.rowPrefs("home", rememberRowDefs("home"))
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 48.dp),
-    ) {
-        if (featured.isNotEmpty()) {
-            item { Hero(featured) }
-        } else {
-            item { Spacer(Modifier.height(110.dp)) }
+    // Elke 8 seconden wisselt de slide vanzelf; staat je focus net op een poster, dan wacht hij even.
+    LaunchedEffect(featured) {
+        var i = 0
+        while (featured.size > 1) {
+            delay(8000)
+            if (System.currentTimeMillis() - Nav.spotlightAt > 12000) {
+                i = (i + 1) % featured.size
+                val m = featured[i]
+                Nav.spotlight = Spot(true, m.name, m.poster)
+            }
         }
+    }
+    val spot = Nav.spotlight ?: first?.let { Spot(true, it.name, it.poster) }
+    val rows = Repo.rowPrefs("home", rememberRowDefs("home"))
+    Box(Modifier.fillMaxSize()) {
+        // Schermvullende achtergrond met titelinfo; wisselt zacht mee met de poster waar je op staat.
+        if (spot != null) {
+            androidx.compose.animation.Crossfade(
+                targetState = spot,
+                animationSpec = androidx.compose.animation.core.tween(450),
+                label = "spotlight",
+            ) { sp -> SpotlightInfo(sp) }
+        }
+        LazyColumn(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(350.dp)
+                .focusRequester(Nav.contentFocus)
+                .focusGroup(),
+            contentPadding = PaddingValues(bottom = 32.dp),
+        ) {
         items(rows.filter { it.visible }, key = { it.id }) { p ->
             when (p.id) {
                 "continue" -> if (Repo.continueWatching.isNotEmpty()) {
@@ -87,6 +117,7 @@ fun HomeScreen() {
             }
         }
         item { ManageButton("home") }
+        }
     }
 }
 
@@ -112,113 +143,71 @@ private fun WatchCard(w: WatchItem) {
 }
 
 @Composable
-private fun Hero(list: List<Movie>) {
-    var index by remember { mutableIntStateOf(0) }
-    LaunchedEffect(list) {
-        while (true) {
-            delay(8000)
-            index = (index + 1) % list.size
-        }
-    }
-    val movie = list[index.coerceIn(0, list.lastIndex)]
-    val meta = rememberMeta(true, movie.name)
-    val cleaned = remember(movie.name) { TitleCleaner.clean(movie.name) }
-    val title = if (Repo.sbool("clean_titles", true)) meta?.title ?: cleaned.title else movie.name
+private fun SpotlightInfo(sp: Spot) {
+    val meta = rememberMeta(sp.movie, sp.name)
+    val cleaned = remember(sp.name) { TitleCleaner.clean(sp.name) }
+    val title = if (Repo.sbool("clean_titles", true)) meta?.title ?: cleaned.title else sp.name
     val year = meta?.year ?: cleaned.year
     val metaLine = listOfNotNull(
+        if (sp.movie) "Film" else "Serie",
+        meta?.genres?.take(2)?.joinToString(", ")?.ifBlank { null },
         year,
-        meta?.genres?.take(3)?.joinToString(", ")?.ifBlank { null },
         meta?.runtime?.let { "$it min" },
     ).joinToString(" · ")
-    val overview = meta?.overview.orEmpty()
-    val backdropUrl = meta?.backdrop ?: movie.poster
+    val backdropUrl = meta?.backdrop ?: sp.fallback
     LaunchedEffect(backdropUrl) { if (backdropUrl != null) Repo.ambient = backdropUrl }
-
-    FocusSurface(
-        onClick = { Nav.open(Overlay.MovieDetail(movie)) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(400.dp),
-        shape = RoundedCornerShape(0.dp),
-        container = Color.Transparent,
-        focusedContainer = Color.Transparent,
-        focusedScale = 1f,
-        showBorder = false,
-    ) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var tintRaw by remember(backdropUrl) { mutableStateOf(Color(0xFF060908)) }
+    val tint by androidx.compose.animation.animateColorAsState(tintRaw, androidx.compose.animation.core.tween(600), label = "tint")
+    Box(Modifier.fillMaxSize().background(tint)) {
         AsyncImage(
-            model = meta?.backdrop ?: movie.poster,
+            model = coil.request.ImageRequest.Builder(ctx).data(backdropUrl).allowHardware(false).crossfade(true).build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            alignment = Alignment.TopEnd,
+            onSuccess = { st ->
+                val bmp = (st.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                if (bmp != null) runCatching {
+                    // Gemiddelde kleur van de onderste helft, donker gemaakt als achtergrondkleur.
+                    val half = android.graphics.Bitmap.createBitmap(bmp, 0, bmp.height / 2, bmp.width, bmp.height / 2)
+                    val px = android.graphics.Bitmap.createScaledBitmap(half, 1, 1, true).getPixel(0, 0)
+                    val r = android.graphics.Color.red(px); val g = android.graphics.Color.green(px); val b = android.graphics.Color.blue(px)
+                    tintRaw = Color((r * 0.32f).toInt().coerceIn(0, 255), (g * 0.32f).toInt().coerceIn(0, 255), (b * 0.32f).toInt().coerceIn(0, 255))
+                }
+            },
             modifier = Modifier.fillMaxSize(),
         )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color(0x99000000),
-                        0.55f to Color(0x66000000),
-                        1f to Color.Transparent,
-                    ),
-                ),
-        )
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE6000000), 0.5f to Color(0x80000000), 0.85f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.35f to Color.Transparent, 0.6f to tint.copy(alpha = 0.7f), 0.8f to tint)))
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 26.dp)
-                .width(720.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 150.dp).width(560.dp),
+            horizontalAlignment = Alignment.Start,
         ) {
             if (meta?.logo != null) {
                 AsyncImage(
                     model = meta.logo,
                     contentDescription = title,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .height(84.dp)
-                        .width(380.dp),
+                    alignment = Alignment.CenterStart,
+                    modifier = Modifier.height(84.dp).width(340.dp),
                 )
             } else {
-                Text(title, fontSize = 48.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+                Text(title, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            if (metaLine.isNotEmpty()) {
-                Text(metaLine, fontSize = 20.sp, color = Color(0xFFE3E9E3), modifier = Modifier.padding(top = 10.dp))
-            }
+            if (metaLine.isNotEmpty()) Text(metaLine, fontSize = 17.sp, color = Color(0xFFE3E9E3), modifier = Modifier.padding(top = 8.dp))
             if (meta != null && meta.rating > 0) {
                 Row(
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0x1FFFFFFF))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x1FFFFFFF)).padding(horizontal = 10.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("TMDB", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = Color(0xFF5AB0E0))
+                    Text("TMDB", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFF5AB0E0))
                     Spacer(Modifier.width(8.dp))
-                    Text(formatRating(meta.rating), fontSize = 18.sp)
+                    Text(formatRating(meta.rating), fontSize = 15.sp)
                 }
             }
+            val overview = meta?.overview.orEmpty()
             if (overview.isNotEmpty()) {
-                Text(
-                    overview,
-                    fontSize = 19.sp,
-                    color = Color(0xFFD3DAD3),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-            }
-            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                list.indices.forEach { i ->
-                    Box(
-                        Modifier
-                            .height(6.dp)
-                            .width(if (i == index) 28.dp else 6.dp)
-                            .clip(CircleShape)
-                            .background(if (i == index) Color.White else Color(0xFF6B756C)),
-                    )
-                }
+                Text(overview, fontSize = 16.sp, color = Color(0xFFD3DAD3), maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }

@@ -35,17 +35,29 @@ val AppBackground = Brush.verticalGradient(listOf(BgTop, BgBottom))
 
 @Composable
 fun LumioTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Accent,
-            onPrimary = Color.Black,
-            background = BgBottom,
-            onBackground = Color.White,
-            surface = Color(0xFF1A221B),
-            onSurface = Color.White,
-        ),
-        content = content,
-    )
+    // Het ontwerp is gemaakt op 1280x720; schaal alles zodat het op elke tv (1080p/4K, elke dichtheid) er hetzelfde uitziet.
+    val dm = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
+    val scale = minOf(dm.widthPixels / 1280f, dm.heightPixels / 720f) * 0.85f // iets kleiner: alles paste te groot
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(scale, 1f),
+    ) {
+        MaterialTheme(
+            colorScheme = darkColorScheme(
+                primary = Accent,
+                onPrimary = Color.Black,
+                background = BgBottom,
+                onBackground = Color.White,
+                surface = Color(0xFF1A221B),
+                onSurface = Color.White,
+            ),
+        ) {
+            // Tekst zonder eigen kleur is anders zwart op de donkere achtergrond.
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.tv.material3.LocalContentColor provides Color.White,
+                content = content,
+            )
+        }
+    }
 }
 
 private val Blobs = listOf(

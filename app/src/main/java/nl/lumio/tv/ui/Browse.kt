@@ -1,6 +1,8 @@
 package nl.lumio.tv.ui
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,7 +22,7 @@ fun MoviesScreen() {
         return
     }
     val rows = catPrefs("films", rememberRowDefs("films"))
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 100.dp, bottom = 48.dp)) {
+    LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), contentPadding = PaddingValues(top = 100.dp, bottom = 48.dp)) {
         items(rows.filter { it.visible }, key = { it.id }) { p ->
             if (p.id == "trending") {
                 if (Repo.trendingMovies.isNotEmpty()) {
@@ -52,7 +54,7 @@ fun ShowsScreen() {
         return
     }
     val rows = catPrefs("series", rememberRowDefs("series"))
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 100.dp, bottom = 48.dp)) {
+    LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), contentPadding = PaddingValues(top = 100.dp, bottom = 48.dp)) {
         items(rows.filter { it.visible }, key = { it.id }) { p ->
             if (p.id == "trending") {
                 if (Repo.trendingShows.isNotEmpty()) {

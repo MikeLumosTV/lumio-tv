@@ -203,7 +203,7 @@ object Repo {
             val arr = JSONArray(text)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                profiles += Profile(o.optString("id"), o.optString("name"), o.optInt("color"))
+                profiles += Profile(o.optString("id"), o.optString("name"), o.optInt("color"), o.optBoolean("kids", false))
             }
         } catch (e: Exception) {
             // beschadigde data negeren
@@ -212,21 +212,21 @@ object Repo {
 
     private fun saveProfiles() {
         val arr = JSONArray()
-        profiles.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("color", it.color)) }
+        profiles.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("color", it.color).put("kids", it.kids)) }
         prefs.edit().putString("profiles", arr.toString()).apply()
     }
 
-    fun addProfile(name: String, color: Int): Profile {
-        val p = Profile(System.currentTimeMillis().toString(), name.trim(), color)
+    fun addProfile(name: String, color: Int, kids: Boolean = false): Profile {
+        val p = Profile(System.currentTimeMillis().toString(), name.trim(), color, kids)
         profiles += p
         saveProfiles()
         return p
     }
 
-    fun updateProfile(p: Profile, name: String, color: Int) {
+    fun updateProfile(p: Profile, name: String, color: Int, kids: Boolean = p.kids) {
         val i = profiles.indexOfFirst { it.id == p.id }
         if (i < 0) return
-        val np = p.copy(name = name.trim(), color = color)
+        val np = p.copy(name = name.trim(), color = color, kids = kids)
         profiles[i] = np
         if (activeProfile?.id == p.id) activeProfile = np
         saveProfiles()

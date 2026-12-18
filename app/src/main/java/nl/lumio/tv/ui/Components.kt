@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -111,6 +112,7 @@ fun PosterCard(
     subtitle: String? = null,
     progress: Float? = null,
     rank: Int? = null,
+    onFocused: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Column(Modifier.width(120.dp)) {
@@ -118,7 +120,8 @@ fun PosterCard(
             onClick = onClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(2f / 3f),
+                .aspectRatio(2f / 3f)
+                .onFocusChanged { if (it.hasFocus) onFocused?.invoke() },
         ) {
             AsyncImage(
                 model = image,
@@ -221,6 +224,7 @@ fun MoviePoster(m: Movie, rank: Int? = null, onClick: () -> Unit) {
         title = if (Repo.sbool("clean_titles", true)) meta?.title ?: TitleCleaner.clean(m.name).title else m.name,
         subtitle = meta?.year,
         rank = rank,
+        onFocused = { Nav.spotlight = Spot(true, m.name, m.poster); Nav.spotlightAt = System.currentTimeMillis() },
         onClick = onClick,
     )
 }
@@ -233,6 +237,7 @@ fun ShowPoster(s: Show, rank: Int? = null, onClick: () -> Unit) {
         title = if (Repo.sbool("clean_titles", true)) meta?.title ?: TitleCleaner.clean(s.name).title else s.name,
         subtitle = meta?.year,
         rank = rank,
+        onFocused = { Nav.spotlight = Spot(false, s.name, s.cover); Nav.spotlightAt = System.currentTimeMillis() },
         onClick = onClick,
     )
 }
@@ -271,3 +276,7 @@ fun EmptyState(message: String) {
         Text(message, fontSize = 22.sp, color = MutedText, textAlign = TextAlign.Center)
     }
 }
+
+/** Zendernaam zoals getoond: opgeschoond (zonder 4K, HD, landcode) als "Titels opschonen" aanstaat. */
+val nl.lumio.tv.data.Channel.label: String
+    get() = if (Repo.sbool("clean_titles", true)) TitleCleaner.channel(name) else name

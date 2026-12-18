@@ -43,4 +43,23 @@ object TitleCleaner {
 
     /** Vergelijkbare sleutel: kleine letters en cijfers, zonder leestekens. */
     fun norm(s: String): String = s.lowercase().filter { it.isLetterOrDigit() }
+
+    private val channelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val channelTags = Regex(
+        """\b(8K|4K|UHD|FHD|HD\+?|SD|RAW|HEVC|H\.?26[45]|50 ?FPS|60 ?FPS|1080p?|720p?|576p?|MULTI|VIP|BACKUP|PREMIUM)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val channelPrefix = Regex("""^\s*[A-Z0-9]{2,4}\s*[|:]\s*|^\s*[A-Z]{2}\s+-\s+""")
+
+    /** Alleen de zendernaam: zonder landcode, 4K/8K/HD-aanduidingen en losse streepjes of symbolen. */
+    fun channel(raw: String): String = channelCache.getOrPut(raw) {
+        var s = channelPrefix.replace(raw.trim(), "")
+        s = brackets.replace(s, " ")
+        s = Regex("""\((?:[^)]*\b(?:HD|FHD|4K|8K|SD|RAW|HEVC)\b[^)]*)\)""", RegexOption.IGNORE_CASE).replace(s, " ")
+        s = channelTags.replace(s, " ")
+        s = symbols.replace(s, " ")
+        s = dashes.replace(s, " ")
+        s = spaces.replace(s, " ").trim(' ', '-', '|', ':', '.', '_', '~', '\u2013', '\u2014')
+        s.ifBlank { raw.trim() }
+    }
 }

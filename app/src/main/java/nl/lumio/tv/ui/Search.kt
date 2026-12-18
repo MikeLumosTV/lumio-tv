@@ -64,7 +64,7 @@ fun SearchScreen() {
             }
             if (channels.isNotEmpty()) item {
                 ContentRow("Zenders", channels) { ch ->
-                    PosterCard(ch.logo, ch.name) {
+                    PosterCard(ch.logo, ch.label) {
                         Nav.open(Overlay.Player(PlayItem("live:${ch.id}", ch.name, "Live", ch.url, ch.logo, true)))
                     }
                 }

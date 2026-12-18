@@ -91,7 +91,7 @@ data class WatchItem(
 )
 
 /** Een kijkprofiel (zoals bij Netflix). `color` is een index in de kleurenlijst van de UI. */
-data class Profile(val id: String, val name: String, val color: Int)
+data class Profile(val id: String, val name: String, val color: Int, val kids: Boolean = false)
 
 /** Een rij die je kunt tonen of verbergen op Home, Films of Series. */
 data class RowDef(val id: String, val label: String)

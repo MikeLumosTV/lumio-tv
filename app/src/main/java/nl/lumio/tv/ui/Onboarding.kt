@@ -261,44 +261,60 @@ private fun ProfileTile(label: String, color: Color, initial: String?, editBadge
 private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
     BackHandler { onClose() }
     var name by remember { mutableStateOf(profile?.name.orEmpty()) }
-    var color by remember { mutableStateOf(profile?.color ?: Repo.profiles.size % ProfileColors.size) }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    var kids by remember { mutableStateOf(profile?.kids ?: false) }
+    // De kleur wordt automatisch gekozen; je hoeft hem niet meer te kiezen.
+    val color = profile?.color ?: (Repo.profiles.size % ProfileColors.size)
+    val tint = ProfileColors[color.coerceIn(0, ProfileColors.lastIndex)]
+    fun save() {
+        if (name.isNotBlank()) {
+            if (profile == null) Repo.addProfile(name, color, kids) else Repo.updateProfile(profile, name, color, kids)
+            onClose()
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().padding(top = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(if (profile == null) "Profiel toevoegen" else "Profiel bewerken", fontSize = 32.sp, fontWeight = FontWeight.Medium)
+        Box(
+            Modifier.padding(top = 26.dp).size(150.dp).background(tint, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(name.take(1).uppercase().ifBlank { "?" }, fontSize = 64.sp, fontWeight = FontWeight.Bold)
+        }
         Column(
             Modifier
+                .padding(top = 28.dp)
                 .width(640.dp)
-                .background(Color(0xCC111111), RoundedCornerShape(28.dp))
-                .padding(36.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .background(Color(0x14FFFFFF), RoundedCornerShape(28.dp))
+                .padding(10.dp),
         ) {
-            Text(if (profile == null) "Profiel toevoegen" else "Profiel bewerken", fontSize = 32.sp, fontWeight = FontWeight.Bold)
-            Field("Naam", name) { name = it.take(20) }
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                ProfileColors.forEachIndexed { i, c ->
-                    FocusSurface(
-                        onClick = { color = i },
-                        modifier = Modifier.size(48.dp),
-                        shape = CircleShape,
-                        container = c,
-                        focusedContainer = c,
-                        focusedScale = 1.15f,
-                    ) {
-                        if (i == color) Icon(Icons.Outlined.Check, contentDescription = "Gekozen", modifier = Modifier.align(Alignment.Center).size(26.dp))
-                    }
+            Text("NAAM", fontSize = 15.sp, letterSpacing = 2.sp, color = Color(0xFF9AA3A9), fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 18.dp, top = 10.dp, bottom = 8.dp))
+            Box(Modifier.padding(horizontal = 8.dp)) { Field("Mijn profiel", name) { name = it.take(20) } }
+            Box(Modifier.height(8.dp))
+            FocusSurface(
+                onClick = { kids = !kids },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                container = Color.Transparent,
+                focusedContainer = Color.White,
+                focusedContent = Color.Black,
+                focusedScale = 1.02f,
+                showBorder = false,
+            ) {
+                Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Kinderprofiel", fontSize = 22.sp, modifier = Modifier.weight(1f))
+                    AndroidSwitch(kids)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                EditorButton("Opslaan", primary = true) {
-                    if (name.isNotBlank()) {
-                        if (profile == null) Repo.addProfile(name, color) else Repo.updateProfile(profile, name, color)
-                        onClose()
-                    }
-                }
-                EditorButton("Annuleren", primary = false) { onClose() }
-                if (profile != null) {
-                    EditorButton("Verwijderen", primary = false, danger = true) {
-                        Repo.deleteProfile(profile)
-                        onClose()
-                    }
+        }
+        Row(Modifier.padding(top = 26.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            EditorButton("Bewaren", primary = true) { save() }
+            EditorButton("Annuleren", primary = false) { onClose() }
+            if (profile != null) {
+                EditorButton("Verwijderen", primary = false, danger = true) {
+                    Repo.deleteProfile(profile)
+                    onClose()
                 }
             }
         }

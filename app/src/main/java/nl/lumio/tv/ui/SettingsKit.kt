@@ -114,14 +114,11 @@ fun SettingsPage(
     Column(
         Modifier
             .fillMaxSize()
-            .padding(top = 96.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 120.dp)) {
-            // Terug gaat met de Terug-knop van de afstandsbediening; geen pijltje op het scherm.
-            Text(title, fontSize = 32.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-        }
-        Column(Modifier.padding(start = 307.dp, end = 307.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        // Terug gaat met de Terug-knop van de afstandsbediening; geen pijltje op het scherm.
+        Text(title, fontSize = 32.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 12.dp, bottom = 14.dp))
+        Column(Modifier.padding(end = 72.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             header?.invoke()
             sections.forEach { sec ->
                 Column {
@@ -133,7 +130,7 @@ fun SettingsPage(
             }
         }
         if (note != null) {
-            Text(note, fontSize = 17.sp, color = MutedText, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 20.dp, start = 64.dp, end = 64.dp))
+            Text(note, fontSize = 17.sp, color = MutedText, modifier = Modifier.fillMaxWidth().padding(top = 20.dp, start = 12.dp, end = 72.dp))
         }
         Box(Modifier.height(48.dp))
     }
@@ -271,7 +268,7 @@ private fun PickerDialog(title: String, options: List<Pair<String, String>>, cur
 
 /** Schakelaar in Material-stijl (Android): aan = wit spoor met donker bolletje en vinkje; uit = omlijnd met klein bolletje. */
 @Composable
-private fun AndroidSwitch(on: Boolean) {
+internal fun AndroidSwitch(on: Boolean) {
     val fg = LocalContentColor.current // wit, of zwart als de rij focus heeft
     val inverse = if (fg.red > 0.5f) Color(0xFF1B1F23) else Color.White
     val dim = fg.copy(alpha = 0.55f)
