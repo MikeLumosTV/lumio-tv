@@ -319,22 +319,14 @@ fun MovieDetailScreen(movie: Movie) {
     // Eerste scherm: achtergrond met logo, knoppen en info onderaan. Naar beneden scrollen toont cast en meer.
     Box(Modifier.fillMaxSize()) {
         BlurredBackdrop(meta?.backdrop ?: movie.poster, scrolled)
-        Box(Modifier.fillMaxSize().background(Color(0xFF0B1115).copy(alpha = dim)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF21B1B1D), 0.5f to Color(0xB31B1B1D), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
                 Box(Modifier.fillParentMaxHeight().fillMaxWidth()) {
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 40.dp).width(760.dp)) {
-                        if (meta?.logo != null) {
-                            AsyncImage(
-                                model = meta.logo,
-                                contentDescription = title,
-                                contentScale = ContentScale.Fit,
-                                alignment = Alignment.CenterStart,
-                                modifier = Modifier.height(120.dp).width(440.dp),
-                            )
-                        } else {
-                            Text(title, fontSize = 52.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
+                    Column(Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 130.dp).width(760.dp)) {
+                        Text(title, fontSize = 46.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        (meta?.year ?: cleaned.year)?.let { Text(it, fontSize = 21.sp, color = Color(0xFFAAB0B4), modifier = Modifier.padding(top = 8.dp)) }
                         Overview(overview) { showMore = true }
                         InfoColumns(
                             listOf(
@@ -595,22 +587,22 @@ fun ShowDetailScreen(show: Show) {
 
     Box(Modifier.fillMaxSize()) {
         BlurredBackdrop(meta?.backdrop ?: show.cover, scrolled)
-        Box(Modifier.fillMaxSize().background(Color(0xFF0B1115).copy(alpha = dim)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF21B1B1D), 0.5f to Color(0xB31B1B1D), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
                 Box(Modifier.fillParentMaxHeight().fillMaxWidth()) {
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 40.dp).width(760.dp)) {
-                        if (meta?.logo != null) {
-                            AsyncImage(
-                                model = meta.logo,
-                                contentDescription = title,
-                                contentScale = ContentScale.Fit,
-                                alignment = Alignment.CenterStart,
-                                modifier = Modifier.height(120.dp).width(440.dp),
-                            )
-                        } else {
-                            Text(title, fontSize = 52.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
+                    Column(Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 130.dp).width(760.dp)) {
+                        Text(title, fontSize = 46.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        (meta?.year ?: cleaned.year)?.let { Text(it, fontSize = 21.sp, color = Color(0xFFAAB0B4), modifier = Modifier.padding(top = 8.dp)) }
+                        Overview(overview) { showMore = true }
+                        InfoColumns(
+                            listOf(
+                                "Genre" to meta?.genres?.firstOrNull().orEmpty(),
+                                "Bron" to Repo.catName(Repo.catalog.showCategories.firstOrNull { it.id == show.categoryId }?.name),
+                                "Seizoenen" to (meta?.seasons?.toString().orEmpty()),
+                            ),
+                        )
                         val eps = episodes
                         val firstEp = eps?.firstOrNull()
                         val resumeEp = resume?.let { r -> eps?.firstOrNull { "ep:${it.id}" == r.key } }
@@ -624,24 +616,13 @@ fun ShowDetailScreen(show: Show) {
                             }
                             FavButton("s:${show.id}")
                             if (trailer != null) {
-                                FocusSurface(
-                                    onClick = {
-                                        runCatching {
-                                            Repo.appContext.startActivity(
-                                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$trailer"))
-                                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier.size(56.dp),
-                                    shape = androidx.compose.foundation.shape.CircleShape,
-                                    container = Color(0x66000000),
-                                    focusedContainer = Color.White,
-                                    focusedContent = Color.Black,
-                                    focusedScale = 1.1f,
-                                    showBorder = false,
-                                ) {
-                                    Icon(Icons.Outlined.VideoLibrary, contentDescription = "Trailer", modifier = Modifier.align(Alignment.Center).size(26.dp))
+                                ActionPill(Icons.Outlined.VideoLibrary, "Trailer") {
+                                    runCatching {
+                                        Repo.appContext.startActivity(
+                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$trailer"))
+                                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -656,7 +637,6 @@ fun ShowDetailScreen(show: Show) {
                             ScoreBadge("RT", meta?.rt?.toDouble(), Color(0xFFFA320A), percent = true)
                             ScoreBadge("TMDB", meta?.rating?.takeIf { it > 0 }, Color(0xFF5AB0E0))
                         }
-                        Overview(overview) { showMore = true }
                         val l1 = listOfNotNull(meta?.genres?.take(2)?.joinToString(", ")?.ifBlank { null }, meta?.year ?: cleaned.year).joinToString("  •  ")
                         if (l1.isNotEmpty()) Text(l1, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp, start = 0.dp))
                         val l2 = listOfNotNull(meta?.seasons?.let { if (it == 1) "1 seizoen" else "$it seizoenen" }, country, lang?.take(2)?.uppercase()).joinToString("  •  ")
@@ -795,8 +775,8 @@ private fun FavButton(key: String) {
 
 /** Kolommen zoals Genre, Bron en Duur boven de knoppen. */
 @Composable
-private fun InfoColumns(items: List<Pair<String, String>>) {
-    val shown = items.filter { it.second.isNotBlank() }
+private fun InfoColumns(items: List<Pair<String, String?>>) {
+    val shown = items.filter { !it.second.isNullOrBlank() }.map { it.first to it.second.orEmpty() }
     if (shown.isEmpty()) return
     Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(44.dp)) {
         shown.forEach { (k, v) ->

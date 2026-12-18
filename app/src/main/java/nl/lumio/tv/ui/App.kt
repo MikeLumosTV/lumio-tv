@@ -93,7 +93,7 @@ fun LumioApp() {
 
     Box(Modifier.fillMaxSize()) {
         // Op Live TV hoort geen filmachtergrond: daar staat een eigen kleurvlak.
-        if (!(Nav.tab == NavTab.Live && top == null)) AmbientBackground() else DynamicBackground()
+        Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D)))
         if (Nav.addingPlaylist) {
             AddPlaylistFlow { Nav.addingPlaylist = false }
             return@Box

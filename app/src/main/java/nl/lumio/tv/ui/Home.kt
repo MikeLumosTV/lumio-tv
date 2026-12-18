@@ -107,24 +107,40 @@ fun HomeScreen() {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
-        SpotlightLayer()
-        SpotlightActions(Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 362.dp))
         LazyColumn(
             state = listState,
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .height(330.dp)
+                .fillMaxSize()
                 .focusRequester(Nav.contentFocus)
                 .focusGroup(),
-            contentPadding = PaddingValues(bottom = 32.dp),
+            contentPadding = PaddingValues(top = 110.dp, bottom = 48.dp),
         ) {
         itemsIndexed(visibleRows, key = { _, p -> p.id }) { index, p ->
           // De rij waar je op staat schuift altijd helemaal naar boven in het vak; de rij erboven verdwijnt dan netjes.
           Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { runCatching { listState.animateScrollToItem(index) } } }) {
             when (p.id) {
-                "continue" -> if (Repo.continueWatching.isNotEmpty()) {
-                    ContentRow("Verder kijken", Repo.continueWatching.toList()) { w -> WatchCard(w) }
+                "continue" -> {
+                    if (Repo.continueWatching.isNotEmpty()) {
+                        ContentRow("Verder kijken", Repo.continueWatching.toList()) { w -> WatchCard(w) }
+                    }
+                    val favItems = remember(Repo.favorites.toList(), c.movies, c.shows) {
+                        Repo.favorites.mapNotNull { k ->
+                            when {
+                                k.startsWith("m:") -> c.movies.firstOrNull { "m:${it.id}" == k }
+                                k.startsWith("s:") -> c.shows.firstOrNull { "s:${it.id}" == k }
+                                else -> null
+                            }
+                        }
+                    }
+                    if (favItems.isNotEmpty()) {
+                        ContentRow("Favorieten", favItems) { x ->
+                            when (x) {
+                                is Movie -> MoviePoster(x) { Nav.open(Overlay.MovieDetail(x)) }
+                                is nl.lumio.tv.data.Show -> ShowPoster(x) { Nav.open(Overlay.ShowDetail(x)) }
+                                else -> {}
+                            }
+                        }
+                    }
                 }
                 "trendingShows" -> if (Repo.trendingShows.isNotEmpty()) {
                     ContentRow("Trending Series", remember(Repo.trendingShows) { Repo.trendingShows.withIndex().toList() }, chevron = true, onMore = { Nav.open(Overlay.Collection("Trending Series", Repo.trendingShows)) }) { (i, s) ->

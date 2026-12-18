@@ -177,7 +177,6 @@ fun LiveScreen() {
         }
     }
     Box(Modifier.fillMaxSize()) {
-    LiveBackground(shown?.id ?: folder.key)
     Row(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = sidebar,
