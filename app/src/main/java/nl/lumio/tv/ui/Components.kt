@@ -421,17 +421,17 @@ fun SeenBadge(modifier: Modifier = Modifier) {
     val circle = androidx.compose.foundation.shape.CircleShape
     Box(
         modifier
-            .size(32.dp)
+            .size(18.dp)
             .background(Color(0x40161A30), circle)
             .background(Color(0x38FFFFFF), circle)
-            .border(2.dp, Color(0xD9FFFFFF), circle),
+            .border(1.2.dp, Color(0xD9FFFFFF), circle),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             Icons.Filled.Check,
             contentDescription = "Gezien",
             tint = Color.White,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(11.dp),
         )
     }
 }

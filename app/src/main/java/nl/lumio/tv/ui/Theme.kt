@@ -159,8 +159,9 @@ fun GlassBackground() {
 @Composable
 private fun FrostedBackground() {
     val ctx = LocalContext.current
-    // Op Start staat de slide al groot in beeld; daar blijft de achtergrond een rustig kleurverloop. Alleen Films en Series krijgen het wazige beeld.
-    val onMedia = Nav.tab == NavTab.Films || Nav.tab == NavTab.Series
+    // Overal dezelfde achtergrond als op de instellingenpagina: de kleurvlakken. Het wazige filmbeeld staat uit
+    // (zet onMedia op Films en Series om het weer aan te zetten).
+    val onMedia = false
     val sp = Nav.spotlight ?: Repo.trendingMovies.firstOrNull()?.let { Spot(true, it.name, it.poster) }
     val meta = if (sp != null) rememberMeta(sp.movie, sp.name) else null
     val wanted = if (onMedia) (meta?.backdrop ?: sp?.fallback) else null

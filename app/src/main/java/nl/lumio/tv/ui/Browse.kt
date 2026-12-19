@@ -47,7 +47,10 @@ fun MoviesScreen() {
     LaunchedEffect(listState) { listState.trackMenuBar(60) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.barHidden = false } }
     LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), state = listState, contentPadding = PaddingValues(top = 156.dp, bottom = 48.dp)) {
-        item { GenreFilter(true) }
+        item {
+            // Ook de genreknoppen scrollen helemaal naar boven, zodat het menu weer verschijnt.
+            Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { runCatching { listState.animateScrollToItem(0) } } }) { GenreFilter(true) }
+        }
         itemsIndexed(rows.filter { it.visible }, key = { _, p -> p.id }) { index, p ->
             // Terug op de eerste rij: helemaal naar boven scrollen, zodat het menu weer verschijnt.
             Box(Modifier.onFocusChanged { if (it.hasFocus && index == 0) scope.launch { runCatching { listState.animateScrollToItem(0) } } }) {
@@ -101,7 +104,9 @@ fun ShowsScreen() {
     LaunchedEffect(listState) { listState.trackMenuBar(60) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.barHidden = false } }
     LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), state = listState, contentPadding = PaddingValues(top = 156.dp, bottom = 48.dp)) {
-        item { GenreFilter(false) }
+        item {
+            Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { runCatching { listState.animateScrollToItem(0) } } }) { GenreFilter(false) }
+        }
         itemsIndexed(rows.filter { it.visible }, key = { _, p -> p.id }) { index, p ->
             // Terug op de eerste rij: helemaal naar boven scrollen, zodat het menu weer verschijnt.
             Box(Modifier.onFocusChanged { if (it.hasFocus && index == 0) scope.launch { runCatching { listState.animateScrollToItem(0) } } }) {

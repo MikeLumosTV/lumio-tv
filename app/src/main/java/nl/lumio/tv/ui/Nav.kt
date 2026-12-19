@@ -89,18 +89,22 @@ suspend fun androidx.compose.foundation.lazy.LazyListState.trackMenuBar(topThres
     var first = true
     // Bij het openen van een scherm (ook na terugkomen uit een film- of seriepagina) is het menu altijd zichtbaar.
     Nav.barHidden = false
-    androidx.compose.runtime.snapshotFlow { Triple(firstVisibleItemIndex, firstVisibleItemScrollOffset, 0) }.collect { (i, o, _) ->
+    androidx.compose.runtime.snapshotFlow { Triple(firstVisibleItemIndex, firstVisibleItemScrollOffset, lastScrolledBackward) }.collect { (i, o, backward) ->
         val pos = i * 100_000 + o
         val top = i == 0 && o < topThreshold
         onTop(top)
         if (first) {
             first = false
             last = pos
-        } else if (top) {
+        } else if (top || backward) {
+            // Bovenaan, of de laatste echte scrollbeweging ging omhoog: menu zichtbaar. Veranderingen door nieuwe plaatjes of
+            // rijen die laden tellen niet als omlaag scrollen, dus het menu verdwijnt niet meer per ongeluk.
             Nav.barHidden = false
             last = pos
-        } else if (kotlin.math.abs(pos - last) >= 8) {
-            Nav.barHidden = pos > last
+        } else if (pos - last >= 8) {
+            Nav.barHidden = true
+            last = pos
+        } else if (last - pos >= 8) {
             last = pos
         }
     }

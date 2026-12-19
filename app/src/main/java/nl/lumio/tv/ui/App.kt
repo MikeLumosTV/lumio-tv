@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -222,7 +223,7 @@ private fun menuEntries(): List<NavEntry> = buildList {
 @Composable
 fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
     val hide by androidx.compose.animation.core.animateFloatAsState(if (Nav.barHidden) 1f else 0f, androidx.compose.animation.core.tween(260), label = "balk")
-    Box(modifier.fillMaxWidth().graphicsLayer { translationY = -hide * 170.dp.toPx(); alpha = 1f - hide }.padding(top = 26.dp)) {
+    Box(modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) Nav.barHidden = false }.graphicsLayer { translationY = -hide * 170.dp.toPx(); alpha = 1f - hide }.padding(top = 26.dp)) {
         // Vaste achtergrond achter de menubalk: posters schuiven eronder door in plaats van eroverheen.
         // Bovenaan Start laat de slide de balk zelf achtergrond geven; zodra je scrolt komt de vaste achtergrond terug.
         val scrimAlpha by androidx.compose.animation.core.animateFloatAsState(if (Nav.heroAtTop) 0f else 1f, androidx.compose.animation.core.tween(250), label = "scrim")
@@ -234,7 +235,12 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
                 .height(124.dp)
                 .graphicsLayer { alpha = scrimAlpha }
                 .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                    // Blauw thema: vaste blauwe balk. Frosted glass: een doorzichtige donkere glaslaag, zodat de kleurvlakken zichtbaar blijven.
+                    if (Repo.sget("theme", "blue") == "frosted_glass") androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0f to Color(0xB33A3E62),
+                        0.72f to Color(0x803A3E62),
+                        1f to Color(0x003A3E62),
+                    ) else androidx.compose.ui.graphics.Brush.verticalGradient(
                         0f to Color(0xFF585B7C),
                         0.72f to Color(0xFF585B7C),
                         1f to Color(0x00585B7C),

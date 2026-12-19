@@ -358,14 +358,17 @@ fun MovieDetailScreen(movie: Movie) {
                             if (movie.id.startsWith("tmdb:")) {
                                 Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
                             } else {
-                                PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else "Afspelen") {
+                                val seenMovie = meta?.tmdbId?.let { Repo.isWatchedMovie(it) } == true
+                                PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else if (seenMovie) "Opnieuw afspelen" else "Afspelen") {
                                     playMovie(resume?.positionMs ?: 0L)
                                 }
                             }
                             FavButton("m:${movie.id}")
                             meta?.tmdbId?.let { tid ->
-                                val seen = Repo.isWatchedMovie(tid)
-                                ActionPill(if (seen) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle, if (seen) "Bekeken" else "Bekeken?", seen) { Repo.setWatchedMovie(tid, !seen) }
+                                // Is de film al bekeken, dan staat dat bij de afspeelknop ("Opnieuw afspelen"): geen aparte groene knop meer.
+                                if (!Repo.isWatchedMovie(tid)) {
+                                    ActionPill(Icons.Outlined.CheckCircle, "Bekeken?") { Repo.setWatchedMovie(tid, true) }
+                                }
                             }
                             if (trailer != null) {
                                 ActionPill(Icons.Outlined.VideoLibrary, "Trailer") {
@@ -612,7 +615,7 @@ fun ShowDetailScreen(show: Show) {
                             if (resume != null && resumeEp != null) {
                                 PlayButton(Modifier.focusRequester(focus), label = "Hervat ${resume.subtitle}") { playEpisode(resumeEp, resume.positionMs) }
                             } else if (firstEp != null) {
-                                PlayButton(Modifier.focusRequester(focus), label = "Afspelen S${firstEp.season} · E${firstEp.number}") { playEpisode(firstEp) }
+                                PlayButton(Modifier.focusRequester(focus), label = (if (Repo.showWatched(meta)) "Opnieuw afspelen" else "Afspelen") + " S${firstEp.season} · E${firstEp.number}") { playEpisode(firstEp) }
                             } else if (show.id.startsWith("tmdb:")) {
                                 Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
                             }
