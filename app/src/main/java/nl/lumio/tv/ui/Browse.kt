@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Box
 import kotlinx.coroutines.launch
 import androidx.compose.ui.focus.onFocusChanged
@@ -50,7 +51,7 @@ fun MoviesScreen() {
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.barHidden = false } }
     LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), state = listState, contentPadding = PaddingValues(top = 156.dp, bottom = 48.dp)) {
         item { GenreFilter(true) }
-        androidx.compose.foundation.lazy.itemsIndexed(rows.filter { it.visible }, key = { _, p -> p.id }) { index, p ->
+        itemsIndexed(rows.filter { it.visible }, key = { _, p -> p.id }) { index, p ->
             // Terug op de eerste rij: helemaal naar boven scrollen, zodat het menu weer verschijnt.
             Box(Modifier.onFocusChanged { if (it.hasFocus && index == 0) scope.launch { runCatching { listState.animateScrollToItem(0) } } }) {
             when {
@@ -107,7 +108,7 @@ fun ShowsScreen() {
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.barHidden = false } }
     LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), state = listState, contentPadding = PaddingValues(top = 156.dp, bottom = 48.dp)) {
         item { GenreFilter(false) }
-        androidx.compose.foundation.lazy.itemsIndexed(rows.filter { it.visible }, key = { _, p -> p.id }) { index, p ->
+        itemsIndexed(rows.filter { it.visible }, key = { _, p -> p.id }) { index, p ->
             // Terug op de eerste rij: helemaal naar boven scrollen, zodat het menu weer verschijnt.
             Box(Modifier.onFocusChanged { if (it.hasFocus && index == 0) scope.launch { runCatching { listState.animateScrollToItem(0) } } }) {
             when {

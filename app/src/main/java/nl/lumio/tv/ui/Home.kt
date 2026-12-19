@@ -238,8 +238,8 @@ private fun WatchMenu(w: WatchItem, onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(w.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 4.dp))
-            MenuAction("Hervatten", Icons.Filled.PlayArrow, modifier = Modifier.focusRequester(first)) { play(w.positionMs) }
-            MenuAction("Vanaf begin", Icons.Outlined.Replay) { play(0L) }
+            MenuAction(if (w.positionMs > 0) "Hervatten" else "Afspelen", Icons.Filled.PlayArrow, modifier = Modifier.focusRequester(first)) { play(w.positionMs) }
+            if (w.positionMs > 0) MenuAction("Vanaf begin", Icons.Outlined.Replay) { play(0L) }
             if (movie != null || show != null) {
                 MenuAction("Meer info", Icons.Outlined.Info) {
                     onClose()
@@ -303,12 +303,13 @@ private fun WatchCard(w: WatchItem, onLong: () -> Unit) {
     val isMovie = w.key.startsWith("movie:")
     val meta = rememberMeta(isMovie, w.title)
     val rest = ((w.durationMs - w.positionMs) / 60000).toInt()
-    val subtitle = listOfNotNull(w.subtitle.ifBlank { null }, "nog $rest min").joinToString(" · ")
+    val isNext = w.positionMs == 0L
+    val subtitle = listOfNotNull(w.subtitle.ifBlank { null }, if (isNext) "volgende aflevering" else "nog $rest min").joinToString(" · ")
     LandscapeCard(
         image = meta?.backdrop ?: w.image,
         title = meta?.title ?: w.title,
         subtitle = subtitle,
-        progress = w.positionMs.toFloat() / w.durationMs,
+        progress = if (isNext) null else w.positionMs.toFloat() / w.durationMs,
         logo = meta?.logo,
         onLongClick = onLong,
     ) {

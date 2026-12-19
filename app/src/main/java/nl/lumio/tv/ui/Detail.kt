@@ -752,7 +752,6 @@ private fun UpcomingCard(num: Int, em: EpMeta, backdrop: String?) {
     val nl = java.util.Locale("nl", "NL")
     val parsed = remember(em.airDate) { try { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(em.airDate.orEmpty()) } catch (e: Exception) { null } }
     val short = parsed?.let { java.text.SimpleDateFormat("EEE d MMM", nl).format(it).replaceFirstChar { c -> c.uppercase() } }.orEmpty()
-    val long = parsed?.let { java.text.SimpleDateFormat("EEEE d MMMM", nl).format(it) }
     val name = em.name.ifBlank { null } ?: "Aflevering $num"
     Column(Modifier.width(314.dp)) {
         FocusSurface(
@@ -775,7 +774,6 @@ private fun UpcomingCard(num: Int, em: EpMeta, backdrop: String?) {
             }
         }
         Text("$num. $name", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = Color(0xFFE8C97A), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-        Text(if (long != null) "Verschijnt $long" else "Verschijnt binnenkort", fontSize = 14.sp, color = MutedText)
         if (em.overview.isNotBlank()) {
             Text(em.overview, fontSize = 15.sp, color = MutedText, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }

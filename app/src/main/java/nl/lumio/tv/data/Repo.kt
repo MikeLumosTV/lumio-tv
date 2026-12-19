@@ -424,6 +424,7 @@ object Repo {
         prefs.getString(pk("recent"), null)?.split(',')?.filter { it.isNotBlank() }?.let { recentChannelIds.addAll(it) }
         loadProgress()
         profilePicked = true
+        CoroutineScope(Dispatchers.IO).launch { runCatching { checkNextUps() } }
     }
 
     // ---- Indeling van rijen (per profiel en per scherm) ----------------------------------
@@ -691,6 +692,7 @@ object Repo {
             checkExpiry()
         }
         loadTrending()
+        runCatching { checkNextUps() }
     }
 
     /** Maximaal een paar gids-aanvragen tegelijk; anders raakt de server (en de tv) overbelast bij een lange zenderlijst. */
@@ -916,8 +918,14 @@ object Repo {
                 if (item.season > 0 && item.episode > 0) setWatchedEp(id, item.season, item.episode, true) else setWatchedMovie(id, true)
             }
         }
+        // Aflevering uitgekeken: onthoud het, zodat de volgende aflevering in Verder kijken komt zodra die er is.
+        if (item.key.startsWith("ep:") && item.season > 0 && positionMs >= durationMs * 0.9) {
+            recordLastEp(item)
+            CoroutineScope(Dispatchers.IO).launch { runCatching { checkNextUps() } }
+        }
         // Alleen bewaren als je ver genoeg bent, maar nog niet klaar.
         if (positionMs > 15_000 && positionMs < durationMs - 30_000) {
+            if (item.key.startsWith("ep:")) continueWatching.removeAll { it.title == item.title && it.key.startsWith("ep:") }
             continueWatching.add(
                 0,
                 WatchItem(item.key, item.title, item.subtitle, item.url, item.image, positionMs, durationMs, item.tmdb, item.season, item.episode),
@@ -971,8 +979,64 @@ object Repo {
     }
 
     fun removeProgress(key: String) {
+        val title = continueWatching.firstOrNull { it.key == key }?.title
         continueWatching.removeAll { it.key == key }
         persistProgress()
+        // Zelf weggehaald: de volgende aflevering komt dan niet vanzelf terug.
+        if (title != null && key.startsWith("ep:")) forgetLastEp(title)
+    }
+
+    // ---- Volgende aflevering in Verder kijken ---------------------------------------------
+
+    private fun readLastEps(): JSONArray = try { JSONArray(prefs.getString(pk("lastep"), "[]")) } catch (e: Exception) { JSONArray() }
+
+    private fun recordLastEp(item: PlayItem) {
+        val old = readLastEps()
+        val arr = JSONArray()
+        for (i in 0 until old.length()) old.getJSONObject(i).let { if (it.optString("title") != item.title) arr.put(it) }
+        arr.put(
+            JSONObject().put("title", item.title).put("tmdb", item.tmdb ?: JSONObject.NULL)
+                .put("season", item.season).put("episode", item.episode).put("image", item.image ?: JSONObject.NULL),
+        )
+        prefs.edit().putString(pk("lastep"), arr.toString()).apply()
+    }
+
+    private fun forgetLastEp(title: String) {
+        val old = readLastEps()
+        val arr = JSONArray()
+        for (i in 0 until old.length()) old.getJSONObject(i).let { if (it.optString("title") != title) arr.put(it) }
+        prefs.edit().putString(pk("lastep"), arr.toString()).apply()
+    }
+
+    private fun findShow(title: String, tmdb: Int?): Show? = showsUnique.firstOrNull { s ->
+        val m = metas[metaKey(false, s.name)]
+        (tmdb != null && m?.tmdbId == tmdb) || (m?.title ?: TitleCleaner.clean(s.name).title) == title
+    }
+
+    /**
+     * Zet de volgende aflevering van uitgekeken series in Verder kijken, zodra die in je playlist staat (dus op de dag dat hij er is).
+     * Is de laatste aflevering uitgekeken en is er nog geen nieuwe, dan staat de serie er niet in.
+     */
+    suspend fun checkNextUps() {
+        if (activeProfile == null) return
+        val arr = readLastEps()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val title = o.optString("title")
+            if (continueWatching.any { it.title == title && it.key.startsWith("ep:") }) continue
+            val tmdb = if (o.isNull("tmdb")) null else o.optInt("tmdb")
+            val show = findShow(title, tmdb) ?: continue
+            val eps = runCatching { episodes(show) }.getOrNull() ?: continue
+            val s = o.optInt("season")
+            val e = o.optInt("episode")
+            val next = eps.filter { it.season > s || (it.season == s && it.number > e) }.minWithOrNull(compareBy<Episode>({ it.season }, { it.number })) ?: continue
+            withContext(Dispatchers.Main) {
+                if (continueWatching.none { it.title == title && it.key.startsWith("ep:") }) {
+                    continueWatching.add(0, WatchItem("ep:${next.id}", title, "S${next.season} · E${next.number}", next.url, o.s("image"), 0L, 1L, tmdb, next.season, next.episode))
+                    persistProgress()
+                }
+            }
+        }
     }
 
     private fun persistProgress() {
