@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.border
 import androidx.tv.material3.LocalContentColor
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
@@ -250,103 +253,40 @@ fun ProfileScreen() {
         ) { open ->
         Box(Modifier.fillMaxSize()) {
         if (!open) {
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.SolidColor(Color(0xFF585B7C))))
-            // Achtergrond: wat het gekozen profiel als laatste keek.
-            val watching = remember(focusedP) { focusedP?.let { Repo.watchingFor(it) }.orEmpty() }
-            // Geen Verder kijken? Dan tonen we de nieuwste en populairste films en series als alternatief.
-            var newest by remember { mutableStateOf<List<WatchItem>>(emptyList()) }
-            LaunchedEffect(Unit) { newest = Repo.newestFor() }
-            val fallback = watching.isEmpty()
-            val items = if (fallback) newest else watching
-            var idx by remember { mutableStateOf(0) }
-            // Alles uit Verder kijken van het gekozen profiel, om de 10 seconden de volgende titel.
-            LaunchedEffect(focusedP?.id, items.size) {
-                idx = 0
-                if (items.size > 1) while (true) {
-                    kotlinx.coroutines.delay(10_000)
-                    idx = (idx + 1) % items.size
+            ProfileBackground()
+            // Begroeting naar het moment van de dag.
+            val hour = remember { java.time.LocalTime.now().hour }
+            val greeting = when (hour) { in 6..11 -> "Goedemorgen"; in 12..17 -> "Goedemiddag"; in 18..23 -> "Goedenavond"; else -> "Goedenacht" }
+            val moment = when (hour) { in 6..11 -> "vanochtend"; in 12..17 -> "vanmiddag"; in 18..23 -> "vanavond"; else -> "vannacht" }
+            val head = remember { androidx.compose.animation.core.Animatable(0f) }
+            LaunchedEffect(Unit) { head.animateTo(1f, androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+            val tileCount = Repo.profiles.size + if (Repo.profiles.size < MAX_PROFILES) 1 else 0
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Column(
+                    Modifier.graphicsLayer { alpha = head.value; translationY = (1f - head.value) * 24f },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(if (Repo.profiles.isEmpty()) "Welkom bij Lumio" else "$greeting!", fontSize = 46.sp, fontWeight = FontWeight.Bold)
+                    Text(if (Repo.profiles.isEmpty()) "Maak je eerste profiel" else "Wie kijkt er $moment?", fontSize = 22.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(top = 6.dp))
                 }
-            }
-            val last = items.getOrNull(idx)
-            androidx.compose.animation.Crossfade(targetState = last?.let { Repo.backdropFor(it) }, animationSpec = androidx.compose.animation.core.tween(700), label = "profielachtergrond") { img ->
-                if (img != null) {
-                    AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
-                }
-            }
-            if (last != null) {
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.horizontalGradient(0f to Color(0xEB3C4064), 0.55f to Color(0x663C4064), 0.85f to Color.Transparent),
-                    ),
-                )
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(0f to Color(0x66585B7C), 0.3f to Color.Transparent, 0.6f to Color(0x66585B7C), 1f to Color(0xF2585B7C)),
-                    ),
-                )
-            }
-            Text(
-                if (Repo.profiles.isEmpty()) "Maak je eerste profiel" else "Wie kijkt er?",
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 72.dp, top = 80.dp),
-            )
-            if (last != null && focusedP != null) {
-                Box(Modifier.align(Alignment.TopStart).padding(start = 72.dp, top = 205.dp).width(600.dp)) {
-                    androidx.compose.animation.Crossfade(targetState = last, animationSpec = androidx.compose.animation.core.tween(500), label = "profieltitel") { l ->
-                        Column {
-                            Text(if (fallback) "Nieuw om te kijken:" else "${focusedP!!.name} kijkt nu verder:", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color(0xFFE8C97A))
-                            Text(l.title, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                            val m = Repo.metaFor(l)
-                            val infoLine = listOfNotNull(
-                                l.subtitle.ifBlank { null },
-                                m?.year,
-                                m?.genres?.take(2)?.joinToString(", ")?.ifBlank { null },
-                                m?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u ${it % 60} m" },
-                                m?.rating?.takeIf { it > 0 }?.let { "⭐ " + String.format(java.util.Locale("nl", "NL"), "%.1f", it) },
-                            ).joinToString(" · ")
-                            if (infoLine.isNotBlank()) Text(infoLine, fontSize = 17.sp, color = Color(0xFFD4D8E6), maxLines = 1, modifier = Modifier.padding(top = 6.dp))
-                            val ov = m?.overview.orEmpty()
-                            if (ov.isNotBlank()) Text(ov, fontSize = 17.sp, lineHeight = 25.sp, color = Color(0xFFE0E3EE), maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
-                            if (l.durationMs > 1 && l.positionMs > 0) {
-                                Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Box(Modifier.width(200.dp).height(6.dp).background(Color(0x4DFFFFFF), RoundedCornerShape(3.dp))) {
-                                        Box(Modifier.fillMaxHeight().fillMaxWidth((l.positionMs.toFloat() / l.durationMs).coerceIn(0f, 1f)).background(Color.White, RoundedCornerShape(3.dp)))
-                                    }
-                                    Text("nog ${((l.durationMs - l.positionMs) / 60000).coerceAtLeast(1)} min", fontSize = 15.sp, color = Color(0xFFD4D8E6))
-                                }
-                            } else if (!fallback) Text("Volgende aflevering", fontSize = 15.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(top = 14.dp))
-                            if (items.size > 1) {
-                                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items.indices.forEach { i ->
-                                        Box(Modifier.size(if (i == idx) 20.dp else 8.dp, 8.dp).background(if (i == idx) Color.White else Color(0x66FFFFFF), RoundedCornerShape(4.dp)))
-                                    }
-                                }
-                            }
+                Row(Modifier.padding(top = 44.dp), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.Top) {
+                    Repo.profiles.forEachIndexed { i, p ->
+                        ProfileTile(
+                            p = p,
+                            label = p.name,
+                            auto = Repo.autoProfileId == p.id,
+                            index = i,
+                            onFocus = { focusedP = p },
+                            onLong = { menu = p; confirmDelete = false },
+                        ) {
+                            Repo.selectProfile(p)
+                            Nav.stack.clear()
+                            Nav.tab = NavTab.Start
                         }
                     }
-                }
-            }
-            Row(
-                Modifier.align(Alignment.BottomStart).padding(start = 64.dp, bottom = 72.dp),
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Repo.profiles.forEach { p ->
-                    ProfileTile(
-                        p = p,
-                        label = p.name,
-                        auto = Repo.autoProfileId == p.id,
-                        onFocus = { focusedP = p },
-                        onLong = { menu = p; confirmDelete = false },
-                    ) {
-                        Repo.selectProfile(p)
-                        Nav.stack.clear()
-                        Nav.tab = NavTab.Start
+                    if (Repo.profiles.size < MAX_PROFILES) {
+                        ProfileTile(p = null, label = "Profiel toevoegen", auto = false, index = Repo.profiles.size, onFocus = {}, onLong = null) { creating = true }
                     }
-                }
-                if (Repo.profiles.size < MAX_PROFILES) {
-                    ProfileTile(p = null, label = "Profiel toevoegen", auto = false, onFocus = {}, onLong = null) { creating = true }
                 }
             }
             if (Repo.profiles.isNotEmpty()) {
@@ -354,7 +294,7 @@ fun ProfileScreen() {
                     "Houd ingedrukt om het profiel te beheren",
                     fontSize = 15.sp,
                     color = Color(0x99C9CED1),
-                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 72.dp, bottom = 28.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp),
                 )
             }
         } else {
@@ -368,14 +308,15 @@ fun ProfileScreen() {
         val m = menu
         if (m != null && !editorOpen) {
             val idx = Repo.profiles.indexOfFirst { it.id == m.id }.coerceAtLeast(0)
+            val tilesTotal = Repo.profiles.size + if (Repo.profiles.size < MAX_PROFILES) 1 else 0
             val first = remember { FocusRequester() }
             LaunchedEffect(m.id) { runCatching { first.requestFocus() } }
             // Dropdown boven het gekozen profiel.
             Box(Modifier.fillMaxSize().background(Color(0x55000000)))
             Column(
                 Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = (64 + idx * 124).dp, bottom = 196.dp)
+                    .align(Alignment.TopStart)
+                    .padding(start = (((1280 - tilesTotal * 156) / 2 + idx * 156 + 78 - 160).coerceIn(24, 936)).dp, top = 520.dp)
                     .width(320.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xD9303456))
@@ -426,11 +367,20 @@ internal fun MenuAction(label: String, icon: androidx.compose.ui.graphics.vector
 }
 
 @Composable
-private fun ProfileTile(p: Profile?, label: String, auto: Boolean, onFocus: () -> Unit, onLong: (() -> Unit)?, onClick: () -> Unit) {
+private fun ProfileTile(p: Profile?, label: String, auto: Boolean, index: Int = 0, onFocus: () -> Unit, onLong: (() -> Unit)?, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val size = if (p == null) 64.dp else 84.dp
-    Column(Modifier.width(124.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.height(100.dp), contentAlignment = Alignment.Center) {
+    val size = if (p == null) 76.dp else 112.dp
+    // Elk profiel schuift zacht omhoog en verschijnt, na elkaar.
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(200L + index * 110L)
+        enter.animateTo(1f, androidx.compose.animation.core.tween(500, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    Column(
+        Modifier.width(156.dp).graphicsLayer { alpha = enter.value; translationY = (1f - enter.value) * 36f; scaleX = 0.9f + 0.1f * enter.value; scaleY = 0.9f + 0.1f * enter.value },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.height(140.dp), contentAlignment = Alignment.Center) {
             FocusSurface(
                 onClick = onClick,
                 modifier = Modifier.size(size).holdToMenu(onLong, onClick).onFocusChanged { focused = it.hasFocus; if (it.hasFocus) onFocus() },
@@ -453,12 +403,12 @@ private fun ProfileTile(p: Profile?, label: String, auto: Boolean, onFocus: () -
                     }
                     if (focused) Box(Modifier.fillMaxSize().border(3.dp, Color.White, CircleShape))
                 } else {
-                    Icon(Icons.Outlined.Add, contentDescription = label, modifier = Modifier.align(Alignment.Center).size(30.dp))
+                    Icon(Icons.Outlined.Add, contentDescription = label, modifier = Modifier.align(Alignment.Center).size(34.dp))
                 }
             }
         }
         if (p != null) {
-            Text(label, fontSize = 16.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, color = if (focused) Color.White else Color(0xFFD0D3E0), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            Text(label, fontSize = 21.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium, color = if (focused) Color.White else Color(0xFFD0D3E0), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             if (auto) Text("Automatisch", fontSize = 12.sp, color = Color(0xFFE8C97A), maxLines = 1)
         }
     }
@@ -537,17 +487,7 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
         return
     }
     Box(Modifier.fillMaxSize()) {
-        // Zelfde sfeer als "Wie kijkt er?": zachte kleurovergang met een warme gloed rechts.
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF2A3150), Color(0xFF4A3B5C), Color(0xFF7A4A5C)))))
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x73FFC48C), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1000f, 330f), radius = 560f)))
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF03C4064), 0.55f to Color(0x803C4064), 0.9f to Color.Transparent)))
-        Text(
-            if (profile == null) "Nieuw profiel" else "Profiel bewerken",
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 72.dp, top = 70.dp),
-        )
-        // Grote voorbeeldfiguur rechts.
+        ProfileBackground()
         var entered by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { entered = true }
         val pop by androidx.compose.animation.core.animateFloatAsState(
@@ -555,16 +495,16 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
             androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 120f),
             label = "avatarpop",
         )
-        Box(Modifier.align(Alignment.TopEnd).padding(end = 110.dp, top = 140.dp).graphicsLayer { scaleX = pop; scaleY = pop; alpha = pop.coerceIn(0f, 1f) }) {
-            ProfileAvatar(preview, 300.dp, Modifier.shadow(24.dp, CircleShape))
-        }
-        Column(Modifier.align(Alignment.TopStart).padding(start = 72.dp, top = 160.dp).width(640.dp)) {
-            Box(Modifier.width(420.dp)) {
+        Column(Modifier.fillMaxSize().padding(top = 28.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(if (profile == null) "Nieuw profiel" else "Profiel bewerken", fontSize = 34.sp, fontWeight = FontWeight.Medium)
+            Box(Modifier.padding(top = 16.dp).graphicsLayer { scaleX = pop; scaleY = pop; alpha = pop.coerceIn(0f, 1f) }) {
+                ProfileAvatar(preview, 176.dp, Modifier.shadow(24.dp, CircleShape))
+            }
+            Box(Modifier.padding(top = 20.dp).width(420.dp)) {
                 PillField("", "Typ een naam, bijv. Lisa", name) { name = it.take(20); missing = false }
             }
             if (missing) Text("Geef het profiel eerst een naam.", fontSize = 16.sp, color = Color(0xFFFF8A80), modifier = Modifier.padding(top = 4.dp))
-            Text("of kies snel:", fontSize = 15.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Ik", "Partner", "Kinderen", "Gast", "Oma", "Opa").forEach { n ->
                     FocusSurface(
                         onClick = { name = n; missing = false },
@@ -575,20 +515,20 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
                         focusedScale = 1.08f,
                         showBorder = false,
                     ) {
-                        Text(n, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
+                        Text(n, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp))
                     }
                 }
             }
-            Text("Kies een figuur", fontSize = 15.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(top = 26.dp))
             androidx.compose.foundation.lazy.LazyRow(
-                contentPadding = PaddingValues(vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(top = 14.dp).widthIn(max = 940.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
             ) {
                 items(AvatarGroups.first().second) { a ->
                     val on = a == avatar
                     FocusSurface(
                         onClick = { avatar = a },
-                        modifier = Modifier.size(84.dp),
+                        modifier = Modifier.size(68.dp),
                         shape = CircleShape,
                         container = Color.Transparent,
                         focusedContainer = Color.Transparent,
@@ -596,17 +536,17 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
                         showBorder = false,
                     ) {
                         val img = avatarPainter(a)
-                        if (img != null) androidx.compose.foundation.Image(img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape).graphicsLayer { alpha = if (on) 1f else 0.8f })
+                        if (img != null) androidx.compose.foundation.Image(img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape).graphicsLayer { alpha = if (on) 1f else 0.75f })
                         if (on) Box(Modifier.fillMaxSize().border(4.dp, Color.White, CircleShape))
                     }
                 }
                 item {
                     FocusSurface(
                         onClick = { picker = true },
-                        modifier = Modifier.size(84.dp),
+                        modifier = Modifier.size(68.dp),
                         shape = CircleShape,
-                        container = Color(0x59000000),
-                        focusedContainer = Color(0x99000000),
+                        container = Color(0x33FFFFFF),
+                        focusedContainer = Color(0x66FFFFFF),
                         focusedScale = 1.12f,
                         showBorder = false,
                     ) {
@@ -614,32 +554,59 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
                     }
                 }
             }
-        }
-        Row(Modifier.align(Alignment.BottomStart).padding(start = 72.dp, bottom = 44.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            FocusSurface(
-                onClick = { save() },
-                modifier = Modifier.width(220.dp),
-                shape = RoundedCornerShape(26.dp),
-                container = Color.White,
-                focusedContainer = Color.White,
-                focusedContent = Color.Black,
-                focusedScale = 1.06f,
-                showBorder = true,
-            ) {
-                Text("Opslaan", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B2F4A), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp))
-            }
-            FocusSurface(
-                onClick = { onClose() },
-                shape = RoundedCornerShape(26.dp),
-                container = Color.Transparent,
-                focusedContainer = Color(0x40FFFFFF),
-                focusedScale = 1.05f,
-                showBorder = false,
-            ) {
-                Text("Annuleren", fontSize = 18.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp))
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                FocusSurface(
+                    onClick = { save() },
+                    modifier = Modifier.width(220.dp),
+                    shape = RoundedCornerShape(26.dp),
+                    container = Color.White,
+                    focusedContainer = Color.White,
+                    focusedContent = Color.Black,
+                    focusedScale = 1.06f,
+                    showBorder = true,
+                ) {
+                    Text("Opslaan", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B2F4A), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp))
+                }
+                FocusSurface(
+                    onClick = { onClose() },
+                    shape = RoundedCornerShape(26.dp),
+                    container = Color(0x29FFFFFF),
+                    focusedContainer = Color(0x59FFFFFF),
+                    focusedScale = 1.05f,
+                    showBorder = false,
+                ) {
+                    Text("Annuleren", fontSize = 18.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp))
+                }
             }
         }
     }
+}
+
+/** Achtergrond van de profielschermen: het gekozen thema, met rustig bewegende lichtvlakken. */
+@Composable
+private fun ProfileBackground() {
+    val drift by androidx.compose.animation.core.rememberInfiniteTransition(label = "drift").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(16000, easing = androidx.compose.animation.core.LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "driftwaarde",
+    )
+    val frosted = Repo.sget("theme", "blue") == "frosted_glass"
+    Box(
+        Modifier.fillMaxSize().background(if (frosted) Color(0xFF4A4E70) else Color(0xFF585B7C)).drawBehind {
+            val w = size.width
+            val h = size.height
+            fun blob(cx: Float, cy: Float, r: Float, c: Color) = drawRect(Brush.radialGradient(listOf(c, Color.Transparent), center = Offset(cx, cy), radius = r))
+            if (frosted) {
+                blob(w * (0.12f + 0.10f * drift), h * (0.15f + 0.08f * drift), w * 0.5f, Color(0xBF966EC8))
+                blob(w * (0.90f - 0.08f * drift), h * (0.20f + 0.10f * drift), w * 0.45f, Color(0xA65A96E6))
+                blob(w * (0.50f + 0.10f * drift), h * (1.0f - 0.06f * drift), w * 0.55f, Color(0x8CF0966E))
+            } else {
+                // Blauw thema: twee zachte, lichtere vlakken die heel langzaam bewegen.
+                blob(w * (0.20f + 0.12f * drift), h * (0.20f + 0.08f * drift), w * 0.55f, Color(0x33FFFFFF))
+                blob(w * (0.85f - 0.10f * drift), h * (0.85f - 0.08f * drift), w * 0.50f, Color(0x268AA4FF))
+            }
+        },
+    )
 }
 
 @Composable

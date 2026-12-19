@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -137,7 +138,7 @@ fun StartBuilder(screen: String = "home") {
 private fun TemplateStep(screen: String, defs: List<RowDef>, labels: Map<String, String>, onNext: () -> Unit) {
     val list = remember(screen) { templates(screen) }
     var selected by remember { mutableStateOf(0) }
-    Column(Modifier.fillMaxSize().padding(start = 72.dp, end = 72.dp, top = 44.dp, bottom = 36.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = 72.dp, end = 72.dp, top = 60.dp, bottom = 36.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("Kies een template voor " + (when (screen) { "films" -> "Films"; "series" -> "Series"; else -> "Start" }), fontSize = 34.sp, fontWeight = FontWeight.Medium)
         Text("Je kunt daarna nog alles aanpassen", fontSize = 18.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -145,7 +146,7 @@ private fun TemplateStep(screen: String, defs: List<RowDef>, labels: Map<String,
                 TemplateCard(t, templateIds(screen, t, defs), labels, i == selected) { selected = i }
             }
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(44.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             BuilderButton("Toepassen", primary = true, modifier = Modifier.width(240.dp)) {
                 applyTemplate(screen, list[selected], defs)
@@ -225,8 +226,11 @@ private fun categoryOf(screen: String, id: String): Int = if (screen != "home") 
     else -> 1
 }
 
-private val HomeCategoryNames = listOf("⭐ Aanbevolen", "🎬 Films", "📺 Series", "🏷️ Genres")
-private val VodCategoryNames = listOf("⭐ Aanbevolen", "🏷️ Genres", "📁 Mijn playlist-mappen")
+/** Haalt emoji en andere symbolen aan het begin van een naam weg; alleen de gekleurde stip blijft staan. */
+private fun plain(name: String): String = name.dropWhile { !it.isLetterOrDigit() }.ifBlank { name }
+
+private val HomeCategoryNames = listOf("Aanbevolen", "Films", "Series", "Genres")
+private val VodCategoryNames = listOf("Aanbevolen", "Genres", "Mijn playlist-mappen")
 
 @Composable
 private fun RowsStep(screen: String, defs: List<RowDef>, labels: Map<String, String>, onBack: () -> Unit) {
@@ -294,12 +298,12 @@ private fun RowsStep(screen: String, defs: List<RowDef>, labels: Map<String, Str
         focusLater(false, minOf(availIndex, availCount - 2))
     }
 
-    Column(Modifier.fillMaxSize().padding(start = 72.dp, end = 72.dp, top = 30.dp, bottom = 34.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = 72.dp, end = 72.dp, top = 40.dp, bottom = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.background(Color(0x2EFFFFFF), RoundedCornerShape(16.dp))) {
             Text("Stap 2 van 2", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
         }
         Text("Stel je " + (when (screen) { "films" -> "Films"; "series" -> "Series"; else -> "Start" }) + " samen", fontSize = 34.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
-        Row(Modifier.weight(1f).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+        Row(Modifier.weight(1f).widthIn(max = 1060.dp).fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("OP START", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD4D8E6), modifier = Modifier.padding(bottom = 8.dp))
                 LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -311,7 +315,7 @@ private fun RowsStep(screen: String, defs: List<RowDef>, labels: Map<String, Str
                         ) {
                             Text("${k + 1}", fontSize = 18.sp, color = Color(0xFFD4D8E6), modifier = Modifier.width(30.dp))
                             Box(Modifier.size(12.dp).background(rowColor(p.id), CircleShape))
-                            Text(labels[p.id] ?: p.id, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                            Text(plain(labels[p.id] ?: p.id), fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
                             SmallIconButton(Icons.Outlined.KeyboardArrowUp, "Omhoog", k > 0) { move(k, -1) }
                             Spacer(Modifier.width(6.dp))
                             SmallIconButton(Icons.Outlined.KeyboardArrowDown, "Omlaag", k < on.lastIndex) { move(k, 1) }
@@ -343,7 +347,7 @@ private fun RowsStep(screen: String, defs: List<RowDef>, labels: Map<String, Str
                             ) {
                                 Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(12.dp).background(rowColor(e.id), CircleShape))
-                                    Text(labels[e.id] ?: e.id, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                                    Text(plain(labels[e.id] ?: e.id), fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
                                     Text("＋", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7FE0B0))
                                 }
                             }
