@@ -34,6 +34,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.unit.coerceIn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -140,6 +148,34 @@ private class ThumbLoader(url: String) {
     }
 }
 
+/** Leeftijdsvakje voor het label: een getal (6, 12, 16, 18) of AL. Null als de leeftijd onbekend is. */
+private fun ageBadge(m: nl.lumio.tv.data.Meta?): String? {
+    val raw = (m?.cert?.takeIf { it != "-" && it.isNotBlank() } ?: m?.rated?.takeIf { it != "-" && it.isNotBlank() }) ?: return null
+    raw.toIntOrNull()?.let { return it.toString() }
+    return when (raw.uppercase()) {
+        "TV-MA", "R", "NC-17" -> "18"
+        "TV-14" -> "14"
+        "PG-13" -> "12"
+        "PG", "TV-PG" -> "6"
+        "G", "TV-G", "AL", "TV-Y", "TV-Y7" -> "AL"
+        else -> null
+    }
+}
+
+/** Waar de titel over gaat. Echte kijkwijzer-pictogrammen zitten niet in de gegevens, dus we leiden het af uit de genres. */
+private fun contentTags(m: nl.lumio.tv.data.Meta?): List<String> {
+    val g = m?.genres.orEmpty().map { it.lowercase() }
+    val out = mutableListOf<String>()
+    fun has(vararg k: String) = g.any { x -> k.any { x.contains(it) } }
+    if (has("misdaad", "crime")) out += "Misdaad"
+    if (has("horror")) out += "Angst"
+    if (has("oorlog", "war", "actie", "action")) out += "Geweld"
+    if (has("thriller", "mysterie", "mystery")) out += "Spanning"
+    if (has("romantiek", "romance")) out += "Romantiek"
+    if (out.isEmpty()) out += m?.genres.orEmpty().take(2)
+    return out.take(3)
+}
+
 private data class TrackOpt(val label: String, val groupIndex: Int = -1, val trackIndex: Int = -1, val selected: Boolean = false)
 
 private fun trackOptions(exo: ExoPlayer, type: Int): List<TrackOpt> {
@@ -242,6 +278,7 @@ fun PlayerScreen(item: PlayItem) {
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(true) }
+    var buffering by remember { mutableStateOf(true) }
     var chips by remember { mutableStateOf<List<String>>(emptyList()) }
     var rootFocused by remember { mutableStateOf(false) }
     val rootFocus = remember { FocusRequester() }
@@ -251,11 +288,30 @@ fun PlayerScreen(item: PlayItem) {
     var thumb by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val thumbs = remember(item.key) { if (!item.isLive && Repo.sbool("scrub_thumbs", true)) ThumbLoader(item.url) else null }
     DisposableEffect(thumbs) { onDispose { thumbs?.release() } }
+    val btnFocus = remember { FocusRequester() }
+    var wantButtons by remember { mutableStateOf(false) }
+    var badgeShow by remember { mutableStateOf(false) }
     var introDismissed by remember { mutableStateOf(false) }
     var next by remember { mutableStateOf<nl.lumio.tv.data.Episode?>(null) }
     var nextDismissed by remember { mutableStateOf(false) }
     var advanced by remember { mutableStateOf(false) }
     LaunchedEffect(item.key) { next = Repo.nextEpisode(item) }
+    LaunchedEffect(wantButtons) {
+        if (wantButtons) {
+            delay(80)
+            runCatching { btnFocus.requestFocus() }
+            wantButtons = false
+        }
+    }
+    // Eerste keer starten: linksboven tijdelijk een label met leeftijd en inhoud.
+    LaunchedEffect(item.key) {
+        if (!item.isLive && Repo.firstStart(item.title)) {
+            delay(1200)
+            badgeShow = true
+            delay(7000)
+            badgeShow = false
+        }
+    }
 
     fun poke() {
         stamp = System.currentTimeMillis()
@@ -275,6 +331,7 @@ fun PlayerScreen(item: PlayItem) {
             pos = exo.currentPosition
             dur = if (exo.duration == C.TIME_UNSET) 0L else exo.duration
             playing = exo.playWhenReady
+            buffering = exo.playbackState == Player.STATE_BUFFERING || exo.playbackState == Player.STATE_IDLE
             val list = mutableListOf<String>()
             val v = exo.videoFormat
             if (v != null) {
@@ -372,8 +429,9 @@ fun PlayerScreen(item: PlayItem) {
                         val step = if (rc >= 12) 60_000L else if (rc >= 4) 30_000L else 10_000L
                         scrubBy(if (ev.key == Key.DirectionLeft) -step else step)
                         poke(); true
-                    } else false
-                    Key.DirectionUp, Key.DirectionDown -> { poke(); false }
+                    } else { poke(); false }
+                    Key.DirectionDown -> if (rootFocused) { poke(); wantButtons = true; true } else { poke(); false }
+                    Key.DirectionUp -> { poke(); false }
                     else -> false
                 }
             },
@@ -386,7 +444,7 @@ fun PlayerScreen(item: PlayItem) {
                     useController = false
                     keepScreenOn = true
                     isFocusable = false
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                 }
             },
         )
@@ -398,7 +456,12 @@ fun PlayerScreen(item: PlayItem) {
                     .fillMaxSize()
                     .background(Brush.verticalGradient(0f to Color(0x66141428), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 1f to Color(0xEB141428))),
             )
-            Text(clockFmt.format(Date()), fontSize = 26.sp, fontWeight = FontWeight.Medium, modifier = Modifier.align(Alignment.TopEnd).padding(end = 64.dp, top = 40.dp))
+            Column(Modifier.align(Alignment.TopEnd).padding(end = 64.dp, top = 40.dp), horizontalAlignment = Alignment.End) {
+                Text(clockFmt.format(Date()), fontSize = 26.sp, fontWeight = FontWeight.Medium)
+                if (!item.isLive && dur > 0) {
+                    Text("Afgelopen om " + clockFmt.format(Date(System.currentTimeMillis() + (dur - pos).coerceAtLeast(0))), fontSize = 15.sp, color = Color(0xFFE6DDF0))
+                }
+            }
 
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, end = 64.dp, bottom = 44.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -430,8 +493,13 @@ fun PlayerScreen(item: PlayItem) {
                             }
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PlayerIcon(Icons.Outlined.Subtitles, "Ondertitels") { menu = "subs"; poke() }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) { runCatching { rootFocus.requestFocus() }; true } else false
+                        },
+                    ) {
+                        PlayerIcon(Icons.Outlined.Subtitles, "Ondertitels", Modifier.focusRequester(btnFocus)) { menu = "subs"; poke() }
                         PlayerIcon(Icons.Outlined.GraphicEq, "Audio") { menu = "audio"; poke() }
                         PlayerIcon(Icons.Outlined.MoreHoriz, "Info") { menu = "info"; poke() }
                     }
@@ -447,7 +515,7 @@ fun PlayerScreen(item: PlayItem) {
                         if (scrub != null) {
                             // Voorbeeldwolkje boven de lijn: stilstaand beeld (als de bron dat toelaat) en de tijd.
                             Column(
-                                Modifier.align(Alignment.TopStart).offset(x = (w * f - 85.dp).coerceIn(0.dp, w - 170.dp), y = (-132).dp).width(170.dp),
+                                Modifier.align(Alignment.TopStart).offset(x = (w * f - 85.dp).coerceIn(0.dp, w - 170.dp), y = (-110).dp).requiredSize(width = 170.dp, height = 100.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Box(
@@ -474,10 +542,41 @@ fun PlayerScreen(item: PlayItem) {
             }
             if (!playing && menu == null && scrub == null) {
                 Box(
-                    Modifier.align(Alignment.Center).size(120.dp).background(Color(0x33FFFFFF), CircleShape).border(1.dp, Color(0x59FFFFFF), CircleShape),
+                    Modifier.align(Alignment.Center).size(76.dp).background(Color(0x33FFFFFF), CircleShape).border(1.dp, Color(0x59FFFFFF), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.Pause, contentDescription = "Gepauzeerd", modifier = Modifier.size(60.dp))
+                    Icon(Icons.Outlined.Pause, contentDescription = "Gepauzeerd", modifier = Modifier.size(38.dp))
+                }
+            }
+        }
+
+        // Eigen laadindicator in glasstijl (in plaats van het standaard draaiende icoontje).
+        if (buffering && error == null && menu == null) GlassLoader(Modifier.align(Alignment.Center))
+
+        // Label linksboven bij de eerste start: leeftijd en inhoud, verdwijnt na een paar seconden.
+        AnimatedVisibility(
+            visible = badgeShow && menu == null,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 40.dp),
+            enter = fadeIn(androidx.compose.animation.core.tween(500)) + slideInHorizontally(androidx.compose.animation.core.tween(500)) { -it / 3 },
+            exit = fadeOut(androidx.compose.animation.core.tween(600)) + slideOutHorizontally(androidx.compose.animation.core.tween(600)) { -it / 3 },
+        ) {
+            val bm = remember(item.tmdb) { if (item.tmdb == null) null else Repo.metas.values.firstOrNull { it.tmdbId == item.tmdb } }
+            val ageTxt = ageBadge(bm)
+            val tags = contentTags(bm)
+            Row(
+                Modifier.background(Color(0x4D282038), RoundedCornerShape(18.dp)).border(1.dp, Color(0x59FFFFFF), RoundedCornerShape(18.dp)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (ageTxt != null) {
+                    Box(Modifier.size(56.dp).background(Color.White, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                        Text(ageTxt, fontSize = if (ageTxt.length > 2) 20.sp else 26.sp, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
+                    }
+                    Spacer(Modifier.width(14.dp))
+                }
+                Column(Modifier.widthIn(max = 420.dp)) {
+                    Text(item.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    val line = listOfNotNull(if (item.season > 0) "Serie" else "Film", bm?.year, tags.joinToString(" · ").ifBlank { null }).joinToString(" · ")
+                    Text(line, fontSize = 15.sp, color = Color(0xFFE6DDF0), maxLines = 1, modifier = Modifier.padding(end = 6.dp))
                 }
             }
         }
@@ -583,10 +682,10 @@ fun PlayerScreen(item: PlayItem) {
 }
 
 @Composable
-private fun PlayerIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun PlayerIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
-        modifier = Modifier.padding(horizontal = 5.dp).size(50.dp),
+        modifier = modifier.padding(horizontal = 5.dp).size(50.dp),
         shape = CircleShape,
         container = Color(0x29FFFFFF),
         focusedContainer = Color.White,
@@ -613,6 +712,50 @@ private fun MenuRow(label: String, selected: Boolean, modifier: Modifier = Modif
         Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, fontSize = 22.sp, modifier = Modifier.weight(1f))
             if (selected) Text("✓", fontSize = 22.sp)
+        }
+    }
+}
+
+
+/** Glazen laadindicator: een doorzichtige ronde plaat met een zacht gloeiende, draaiende boog. */
+@Composable
+private fun GlassLoader(modifier: Modifier = Modifier) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "laden")
+    val angle by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.LinearEasing)),
+        label = "hoek",
+    )
+    val pulse by t.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "puls",
+    )
+    Box(
+        modifier
+            .size(88.dp)
+            .background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x14FFFFFF))), CircleShape)
+            .border(1.dp, Color(0x59FFFFFF), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.size(52.dp)) {
+            val w = 5.dp.toPx()
+            // Zachte glans achter de boog
+            drawCircle(Color(0x14FFFFFF), radius = size.minDimension / 2 * pulse)
+            drawCircle(Color(0x26FFFFFF), radius = size.minDimension / 2 - w / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+            androidx.compose.ui.graphics.drawscope.rotate(angle) {
+                drawArc(
+                    brush = Brush.sweepGradient(listOf(Color(0x00FFFFFF), Color.White)),
+                    startAngle = 0f,
+                    sweepAngle = 290f,
+                    useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+                    size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                )
+            }
         }
     }
 }

@@ -1046,6 +1046,14 @@ object Repo {
         prefs.edit().putString(pk("lastep"), arr.toString()).apply()
     }
 
+    /** Waar of dit de eerste keer is dat deze titel wordt gestart (voor het leeftijdslabel in de speler); onthoudt de titel meteen. */
+    fun firstStart(title: String): Boolean {
+        val seen = sget("badge_seen", "").split("|").filter { it.isNotBlank() }
+        if (title in seen) return false
+        sput("badge_seen", (seen + title).takeLast(400).joinToString("|"))
+        return true
+    }
+
     /** De aflevering na deze in je playlist, voor "Hierna" en automatisch doorspelen. Null bij films, losse afleveringen of de laatste aflevering. */
     suspend fun nextEpisode(item: PlayItem): Episode? {
         if (item.isLive || item.season <= 0) return null
