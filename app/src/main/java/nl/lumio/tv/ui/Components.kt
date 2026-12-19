@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -425,7 +426,7 @@ fun SeenBadge(modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            androidx.compose.material.icons.Icons.Filled.Check,
+            Icons.Filled.Check,
             contentDescription = "Gezien",
             tint = Color.White,
             modifier = Modifier.size(20.dp),
