@@ -285,11 +285,12 @@ fun LandscapeCard(
     progress: Float? = null,
     logo: String? = null,
     onLongClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     FocusSurface(
         onClick = onClick,
-        modifier = Modifier.width(280.dp).height(158.dp).holdToMenu(onLongClick, onClick),
+        modifier = modifier.width(280.dp).height(158.dp).holdToMenu(onLongClick, onClick),
         shape = RoundedCornerShape(16.dp),
     ) {
         AsyncImage(

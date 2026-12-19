@@ -46,6 +46,7 @@ fun homeLabel(movie: Boolean, id: String): String {
 fun rowDefs(screen: String): List<RowDef> = when (screen) {
     "home" -> listOf(
         RowDef("continue", "Verder kijken"),
+        RowDef("favorites", "Favorieten"),
         RowDef("trendingShows", "Trending Series"),
         RowDef("trendingMovies", "Trending Films"),
         RowDef("recentMovies", "Recent toegevoegd · Films"),

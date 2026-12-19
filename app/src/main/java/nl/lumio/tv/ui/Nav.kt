@@ -79,3 +79,29 @@ object Nav {
     fun playMovie(m: Movie, startMs: Long = 0L) =
         open(Overlay.Player(PlayItem("movie:${m.id}", m.name, "", m.url, m.poster, false, startMs)))
 }
+
+/**
+ * Menubalk bij scrollen: weg zodra je omlaag scrolt, direct terug zodra je omhoog scrolt of bovenaan bent.
+ * [onTop] krijgt door of je helemaal bovenaan staat (bijvoorbeeld voor de achtergrond van de slide).
+ */
+suspend fun androidx.compose.foundation.lazy.LazyListState.trackMenuBar(topThreshold: Int, onTop: (Boolean) -> Unit = {}) {
+    var last = 0
+    var first = true
+    // Bij het openen van een scherm (ook na terugkomen uit een film- of seriepagina) is het menu altijd zichtbaar.
+    Nav.barHidden = false
+    androidx.compose.runtime.snapshotFlow { Triple(firstVisibleItemIndex, firstVisibleItemScrollOffset, 0) }.collect { (i, o, _) ->
+        val pos = i * 100_000 + o
+        val top = i == 0 && o < topThreshold
+        onTop(top)
+        if (first) {
+            first = false
+            last = pos
+        } else if (top) {
+            Nav.barHidden = false
+            last = pos
+        } else if (kotlin.math.abs(pos - last) >= 8) {
+            Nav.barHidden = pos > last
+            last = pos
+        }
+    }
+}

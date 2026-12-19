@@ -19,6 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.offset
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -110,13 +114,10 @@ fun HomeScreen() {
     val visibleRows = remember(rows) { rows.filter { it.visible } }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var watchMenu by remember { mutableStateOf<WatchItem?>(null) }
+    var watchMenu by remember { mutableStateOf<Pair<WatchItem, androidx.compose.ui.geometry.Rect>?>(null) }
     androidx.activity.compose.BackHandler(enabled = watchMenu != null) { watchMenu = null }
     // Menubalk: weg zodra je naar beneden scrolt, terug als je weer bovenaan bent. snapshotFlow volgt de scrollstand echt live.
-    LaunchedEffect(listState) {
-        androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 120 }
-            .collect { top -> Nav.heroAtTop = top; Nav.barHidden = !top }
-    }
+    LaunchedEffect(listState) { listState.trackMenuBar(120) { top -> Nav.heroAtTop = top } }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.heroAtTop = false; Nav.barHidden = false } }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -142,8 +143,10 @@ fun HomeScreen() {
             when (p.id) {
                 "continue" -> {
                     if (Repo.continueWatching.isNotEmpty()) {
-                        ContentRow("Verder kijken", Repo.continueWatching.toList()) { w -> WatchCard(w) { watchMenu = w } }
+                        ContentRow("Verder kijken", Repo.continueWatching.toList()) { w -> WatchCard(w) { r -> watchMenu = w to r } }
                     }
+                }
+                "favorites" -> {
                     val favItems = remember(Repo.favorites.toList(), c.movies, c.shows) {
                         Repo.favorites.mapNotNull { k ->
                             when {
@@ -210,13 +213,13 @@ fun HomeScreen() {
         }
         item { ManageButton("home") }
         }
-        watchMenu?.let { w -> WatchMenu(w) { watchMenu = null } }
+        watchMenu?.let { (w, r) -> WatchMenu(w, r) { watchMenu = null } }
     }
 }
 
 /** Dropdown bij lang indrukken van een kaart in Verder kijken. */
 @Composable
-private fun WatchMenu(w: WatchItem, onClose: () -> Unit) {
+private fun WatchMenu(w: WatchItem, bounds: androidx.compose.ui.geometry.Rect, onClose: () -> Unit) {
     val first = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(w.key) { runCatching { first.requestFocus() } }
     val c = Repo.catalog
@@ -227,17 +230,28 @@ private fun WatchMenu(w: WatchItem, onClose: () -> Unit) {
         onClose()
         Nav.open(Overlay.Player(PlayItem(w.key, w.title, w.subtitle, w.url, w.image, false, from, w.tmdb, w.season, w.episode)))
     }
-    Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.Center) {
+    var rootW by remember { mutableIntStateOf(0) }
+    var menuW by remember { mutableIntStateOf(0) }
+    var menuH by remember { mutableIntStateOf(0) }
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+    // Dropdown boven de kaart, zoals bij het lang indrukken van een profiel; past hij daar niet, dan eronder.
+    Box(Modifier.fillMaxSize().background(Color(0x55000000)).androidx_onSize { rootW = it.width }) {
         Column(
             Modifier
-                .width(340.dp)
+                .offset {
+                    val x = bounds.left.toInt().coerceIn(0, (rootW - menuW).coerceAtLeast(0))
+                    val above = bounds.top - menuH - gap
+                    val y = if (above >= 0f) above else bounds.bottom + gap
+                    androidx.compose.ui.unit.IntOffset(x, y.toInt())
+                }
+                .androidx_onSize { menuW = it.width; menuH = it.height }
+                .width(320.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color(0xFF3C4064))
                 .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(20.dp))
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(w.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 4.dp))
             MenuAction(if (w.positionMs > 0) "Hervatten" else "Afspelen", Icons.Filled.PlayArrow, modifier = Modifier.focusRequester(first)) { play(w.positionMs) }
             if (w.positionMs > 0) MenuAction("Vanaf begin", Icons.Outlined.Replay) { play(0L) }
             if (movie != null || show != null) {
@@ -299,7 +313,8 @@ private fun SpotlightActions(modifier: Modifier) {
 }
 
 @Composable
-private fun WatchCard(w: WatchItem, onLong: () -> Unit) {
+private fun WatchCard(w: WatchItem, onLong: (androidx.compose.ui.geometry.Rect) -> Unit) {
+    var bounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val isMovie = w.key.startsWith("movie:")
     val meta = rememberMeta(isMovie, w.title)
     val rest = ((w.durationMs - w.positionMs) / 60000).toInt()
@@ -311,7 +326,8 @@ private fun WatchCard(w: WatchItem, onLong: () -> Unit) {
         subtitle = subtitle,
         progress = if (isNext) null else w.positionMs.toFloat() / w.durationMs,
         logo = meta?.logo,
-        onLongClick = onLong,
+        onLongClick = { onLong(bounds) },
+        modifier = Modifier.onGloballyPositioned { bounds = it.boundsInRoot() },
     ) {
         val movie = if (w.key.startsWith("movie:")) Repo.catalog.movies.firstOrNull { "movie:${it.id}" == w.key } else null
         if (movie != null && !Repo.sbool("src_continue", true)) {
@@ -401,3 +417,5 @@ private fun ScoreChip(label: String, value: String, color: Color) {
         Text(value, fontSize = 21.sp)
     }
 }
+
+private fun Modifier.androidx_onSize(block: (androidx.compose.ui.unit.IntSize) -> Unit): Modifier = this.onSizeChanged(block)

@@ -326,20 +326,53 @@ object Repo {
         prefs.edit().apply { if (on) putString("auto_profile", p.id) else remove("auto_profile") }.apply()
     }
 
-    /** Laatst bekeken titel van een profiel, zonder dat profiel te activeren. */
-    fun lastWatchedFor(p: Profile): WatchItem? {
-        val text = prefs.getString("progress_" + p.id, null) ?: return null
+    /** Alles in Verder kijken van een profiel (nieuwste eerst), zonder dat profiel te activeren. */
+    fun watchingFor(p: Profile): List<WatchItem> {
+        val text = prefs.getString("progress_" + p.id, null) ?: return emptyList()
         return try {
-            val o = JSONArray(text).optJSONObject(0) ?: return null
-            WatchItem(
-                key = o.optString("key"), title = o.optString("title"), subtitle = o.optString("subtitle"),
-                url = o.optString("url"), image = o.s("image"), positionMs = o.optLong("pos"), durationMs = o.optLong("dur"),
-                tmdb = if (o.isNull("tmdb")) null else o.optInt("tmdb"), season = o.optInt("season"), episode = o.optInt("episode"),
-            )
+            val arr = JSONArray(text)
+            List(minOf(arr.length(), 8)) { i ->
+                val o = arr.getJSONObject(i)
+                WatchItem(
+                    key = o.optString("key"), title = o.optString("title"), subtitle = o.optString("subtitle"),
+                    url = o.optString("url"), image = o.s("image"), positionMs = o.optLong("pos"), durationMs = o.optLong("dur"),
+                    tmdb = if (o.isNull("tmdb")) null else o.optInt("tmdb"), season = o.optInt("season"), episode = o.optInt("episode"),
+                )
+            }
         } catch (e: Exception) {
-            null
+            emptyList()
         }
     }
+
+    fun lastWatchedFor(p: Profile): WatchItem? = watchingFor(p).firstOrNull()
+
+    /** Nieuwe, populaire films en series uit de playlist: alternatief voor profielen zonder Verder kijken. */
+    suspend fun newestFor(): List<WatchItem> {
+        val picks = ArrayList<Triple<Boolean, String, String?>>()
+        val m = trendingMovies.take(4)
+        val sh = trendingShows.take(4)
+        for (i in 0 until maxOf(m.size, sh.size)) {
+            m.getOrNull(i)?.let { picks.add(Triple(true, it.name, it.poster)) }
+            sh.getOrNull(i)?.let { picks.add(Triple(false, it.name, it.cover)) }
+        }
+        if (picks.isEmpty()) return emptyList()
+        kotlinx.coroutines.withTimeoutOrNull(6_000) {
+            coroutineScope { picks.map { (isMovie, n, _) -> async { runCatching { ensureMeta(isMovie, n) } } }.forEach { it.await() } }
+        }
+        return picks.map { (isMovie, n, img) ->
+            val meta = metas[metaKey(isMovie, n)]
+            WatchItem(
+                key = "new:$n", title = meta?.title ?: n, subtitle = if (isMovie) "Film" else "Serie",
+                url = "", image = meta?.backdrop ?: img, positionMs = 0, durationMs = 0,
+            )
+        }
+    }
+
+    /** TMDB-gegevens van een titel uit Verder kijken, voor beschrijving en extra info. */
+    fun metaFor(w: WatchItem): Meta? = metas.values.firstOrNull { it.title == w.title }
+
+    /** Liggend achtergrondbeeld van een titel als TMDB dat kent, anders het opgeslagen beeld. */
+    fun backdropFor(w: WatchItem): String? = metas.values.firstOrNull { it.title == w.title }?.backdrop ?: w.image
 
     // ---- Profielen (altijd bewaard, los van de playlist) ---------------------------------
 
@@ -450,7 +483,12 @@ object Repo {
         val ids = defs.map { it.id }.toSet()
         val kept = saved.filter { it.id in ids }
         val known = kept.map { it.id }.toSet()
-        return kept + defs.filter { it.id !in known }.map { RowPref(it.id, !(it.id.startsWith("mcol:g") || it.id.startsWith("scol:g") || it.id.startsWith("pl:"))) }
+        val fresh = defs.filter { it.id !in known }.map { RowPref(it.id, !(it.id.startsWith("mcol:g") || it.id.startsWith("scol:g") || it.id.startsWith("pl:"))) }
+        // Favorieten komt standaard direct onder Verder kijken.
+        val fav = fresh.firstOrNull { it.id == "favorites" }
+        val ci = kept.indexOfFirst { it.id == "continue" }
+        if (fav != null && ci >= 0) return kept.take(ci + 1) + fav + kept.drop(ci + 1) + fresh.filter { it.id != "favorites" }
+        return kept + fresh
     }
 
     fun saveRowPrefs(screen: String, list: List<RowPref>) {
