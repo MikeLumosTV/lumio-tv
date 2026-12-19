@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -134,27 +136,34 @@ private fun SlideContent(sl: Slide, pos: Int, total: Int, onPrev: () -> Unit, on
     val bg = Color(0xFF585B7C)
 
     Box(Modifier.fillMaxSize()) {
-        AsyncImage(
-            model = meta?.backdrop ?: sl.image,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.TopCenter,
-            modifier = Modifier.fillMaxSize(),
-        )
-        // Links donker voor de tekst.
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xEB3C4064), 0.4f to Color(0x8C3C4064), 0.75f to Color.Transparent)))
-        // Boven iets donkerder voor menu en datum; onderaan langzaam vervagen in de achtergrondkleur van de app.
+        // Beeld en tinten samen in één laag; onderaan lost die laag zelf op in doorzicht. Zo loopt de slide mooi over
+        // in de achtergrond, wat die ook is, in plaats van te eindigen op een vaste kleur.
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to bg.copy(alpha = 0.55f), 0.18f to Color.Transparent, 0.5f to Color.Transparent,
-                    0.8f to bg.copy(alpha = 0.6f), 1f to bg,
-                ),
-            ),
-        )
+            Modifier.fillMaxSize()
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(0f to Color.Black, 0.55f to Color.Black, 0.8f to Color(0x80000000), 1f to Color.Transparent),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                },
+        ) {
+            AsyncImage(
+                model = meta?.backdrop ?: sl.image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // Links donker voor de tekst.
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xEB3C4064), 0.4f to Color(0x8C3C4064), 0.75f to Color.Transparent)))
+            // Boven iets donkerder voor menu en datum.
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x8C282C48), 0.18f to Color.Transparent)))
+        }
         Column(Modifier.padding(start = 72.dp, top = 190.dp).width(560.dp)) {
             Text("AANBEVOLEN VOOR JOU", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE8C97A), letterSpacing = 2.sp)
-            Text(title, fontSize = 48.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            Text(title, fontSize = 48.sp, lineHeight = 54.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             if (line.isNotEmpty()) Text(line, fontSize = 16.sp, color = Color(0xFFE0E3EE), modifier = Modifier.padding(top = 8.dp))
             if (overview.isNotEmpty()) {
                 Text(overview, fontSize = 17.sp, lineHeight = 24.sp, color = Color(0xFFD4D8E6), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))

@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -158,25 +159,28 @@ fun GlassBackground() {
     // Even wachten, zodat snel door een rij lopen niet elke poster een eigen overgang geeft.
     var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(wanted) {
-        if (wanted != null) kotlinx.coroutines.delay(250)
+        if (wanted != null) kotlinx.coroutines.delay(450)
         shown = wanted
     }
     Box(Modifier.fillMaxSize().background(Color(0xFF4A4E70))) {
+        // Kleurvlakken: één keer berekend en daarna alleen getekend.
         Box(
-            Modifier.fillMaxSize().drawBehind {
-                drawRect(Brush.radialGradient(listOf(Color(0xBF966EC8), Color.Transparent), center = Offset(size.width * 0.1f, size.height * 0.12f), radius = size.width * 0.5f))
-                drawRect(Brush.radialGradient(listOf(Color(0xA65A96E6), Color.Transparent), center = Offset(size.width * 0.9f, size.height * 0.18f), radius = size.width * 0.45f))
-                drawRect(Brush.radialGradient(listOf(Color(0x8CF0966E), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 1.0f), radius = size.width * 0.55f))
+            Modifier.fillMaxSize().drawWithCache {
+                val a = Brush.radialGradient(listOf(Color(0xBF966EC8), Color.Transparent), center = Offset(size.width * 0.1f, size.height * 0.12f), radius = size.width * 0.5f)
+                val b = Brush.radialGradient(listOf(Color(0xA65A96E6), Color.Transparent), center = Offset(size.width * 0.9f, size.height * 0.18f), radius = size.width * 0.45f)
+                val c = Brush.radialGradient(listOf(Color(0x8CF0966E), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 1.0f), radius = size.width * 0.55f)
+                onDrawBehind { drawRect(a); drawRect(b); drawRect(c) }
             },
         )
-        Crossfade(targetState = shown, animationSpec = tween(800), label = "achtergrondbeeld") { u ->
+        Crossfade(targetState = shown, animationSpec = tween(500), label = "achtergrondbeeld") { u ->
             if (u != null) {
+                // Heel klein geladen en uitgerekt: dat is al vervaagd en vraagt veel minder van de tv dan echt vervagen.
                 AsyncImage(
-                    model = ImageRequest.Builder(ctx).data(u).size(96, 54).build(),
+                    model = ImageRequest.Builder(ctx).data(u).size(64, 36).allowHardware(true).build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-                    modifier = Modifier.fillMaxSize().blur(40.dp),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
