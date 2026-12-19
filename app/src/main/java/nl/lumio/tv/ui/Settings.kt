@@ -665,7 +665,7 @@ internal fun Field(label: String, value: String, password: Boolean = false, onCh
 /** Beschikbare thema's. Voeg hier later nieuwe toe: (sleutel, naam). */
 private val Themes = listOf(
     "blue" to "Blauw (standaard)",
-    "frosted_glass" to "Frosted glass",
+    "frosted_glass" to "Frosted glass (dynamisch)",
 )
 
 private fun themeLabel(k: String) = Themes.firstOrNull { it.first == k }?.second ?: "Blauw (standaard)"
