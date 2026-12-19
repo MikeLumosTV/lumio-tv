@@ -55,32 +55,52 @@ private class StartTemplate(val name: String, val desc: String, val ids: ((List<
 
 private val DefaultHomeIds = listOf("continue", "favorites", "trendingShows", "trendingMovies", "recentMovies", "recentShows")
 
-private fun templates(): List<StartTemplate> = listOf(
-    StartTemplate("Standaard", "Alles op een rij", null),
-    StartTemplate("Bioscoop", "Films eerst") { d ->
-        listOf("continue", "favorites", "trendingMovies", "recentMovies") + d.map { it.id }.filter { it.startsWith("mcol:") && !it.startsWith("mcol:g") }
-    },
-    StartTemplate("Serieverslaafd", "Series eerst") { d ->
-        listOf("continue", "trendingShows", "recentShows") + d.map { it.id }.filter { it.startsWith("scol:") && !it.startsWith("scol:g") } + "favorites"
-    },
-    StartTemplate("Minimaal", "Rustig en kort") { _ -> listOf("continue", "favorites") },
-)
-
-private fun templateIds(t: StartTemplate, defs: List<RowDef>): List<String> {
-    val have = defs.map { it.id }.toSet()
-    return (t.ids?.invoke(defs) ?: DefaultHomeIds).filter { it in have }
+private fun templates(screen: String): List<StartTemplate> = when (screen) {
+    "films" -> listOf(
+        StartTemplate("Standaard", "Trending en recent", null),
+        StartTemplate("Actie & spanning", "Voor de avondfilm") { _ -> listOf("trending", "col:g28", "col:g53", "col:g27", "col:g80", "col:g12") },
+        StartTemplate("Familie", "Samen kijken") { _ -> listOf("col:g10751", "trending", "col:g16", "col:g35", "col:g14") },
+        StartTemplate("Cinefiel", "Topfilms en drama") { _ -> listOf("col:top", "col:g18", "col:g99", "col:g9648", "recent") },
+    )
+    "series" -> listOf(
+        StartTemplate("Standaard", "Trending en recent", null),
+        StartTemplate("Binge-avond", "Spannende series") { _ -> listOf("trending", "col:g80", "col:g9648", "col:g10765", "col:g10759") },
+        StartTemplate("Familie & kids", "Samen kijken") { _ -> listOf("col:g10751", "col:g10762", "col:g16", "col:g35", "trending") },
+        StartTemplate("Documentaires", "Echte verhalen") { _ -> listOf("col:g99", "col:g10764", "col:g80", "recent") },
+    )
+    else -> listOf(
+        StartTemplate("Standaard", "Alles op een rij", null),
+        StartTemplate("Bioscoop", "Films eerst") { d ->
+            listOf("continue", "favorites", "trendingMovies", "recentMovies") + d.map { it.id }.filter { it.startsWith("mcol:") && !it.startsWith("mcol:g") }
+        },
+        StartTemplate("Serieverslaafd", "Series eerst") { d ->
+            listOf("continue", "trendingShows", "recentShows") + d.map { it.id }.filter { it.startsWith("scol:") && !it.startsWith("scol:g") } + "favorites"
+        },
+        StartTemplate("Minimaal", "Rustig en kort") { _ -> listOf("continue", "favorites") },
+    )
 }
 
-private fun applyTemplate(t: StartTemplate, defs: List<RowDef>) {
-    val ids = t.ids
-    if (ids == null) {
-        Repo.resetRowPrefs("home")
+private fun defaultIds(screen: String, defs: List<RowDef>): List<String> =
+    if (screen == "home") DefaultHomeIds else listOf("trending", "recent") + defs.map { it.id }.filter { it.startsWith("col:") }.take(2)
+
+private fun templateIds(screen: String, t: StartTemplate, defs: List<RowDef>): List<String> {
+    val have = defs.map { it.id }.toSet()
+    return (t.ids?.invoke(defs) ?: defaultIds(screen, defs)).filter { it in have }
+}
+
+private fun applyTemplate(screen: String, t: StartTemplate, defs: List<RowDef>) {
+    if (t.ids == null) {
+        Repo.resetRowPrefs(screen)
         return
     }
-    val chosen = templateIds(t, defs)
+    val chosen = templateIds(screen, t, defs)
     val list = chosen.map { RowPref(it, true) } + defs.map { it.id }.filter { it !in chosen }.map { RowPref(it, false) }
-    Repo.saveRowPrefs("home", list)
+    Repo.saveRowPrefs(screen, list)
 }
+
+private val GenrePalette = listOf(
+    Color(0xFFFF8A80), Color(0xFFFFD28A), Color(0xFF8FB8FF), Color(0xFFC6A2F0), Color(0xFF9EE0B0), Color(0xFFF0A6D8), Color(0xFF7FD6D6), Color(0xFFFFE27A),
+)
 
 private fun rowColor(id: String): Color = when {
     id == "continue" -> Color(0xFFE8C97A)
@@ -91,37 +111,44 @@ private fun rowColor(id: String): Color = when {
     id == "recentShows" -> Color(0xFFC6A2F0)
     id.startsWith("mcol:g") || id.startsWith("scol:g") -> Color(0xFFFF8A80)
     id.startsWith("mcol:") || id.startsWith("scol:") -> Color(0xFF7FD6D6)
+    id == "trending" -> Color(0xFFFFB27A)
+    id == "recent" -> Color(0xFF9EE0B0)
+    id.startsWith("col:") || id.startsWith("pl:") -> GenrePalette[(id.hashCode() and 0x7fffffff) % GenrePalette.size]
     else -> Color(0xFFB0B5C8)
 }
 
 /** Aanpassen van Start in twee stappen: eerst een template, dan de rijen zelf. */
 @Composable
-fun StartBuilder() {
-    val defs = rememberRowDefs("home")
+fun StartBuilder(screen: String = "home") {
+    val defs = rememberRowDefs(screen)
+    // Films en Series volgen alleen je eigen volgorde als de sortering op handmatig staat.
+    LaunchedEffect(screen) {
+        if (screen != "home" && Repo.sget("sort_vod_cat", "manual") != "manual") Repo.sput("sort_vod_cat", "manual")
+    }
     val labels = remember(defs) { defs.associate { it.id to it.label } }
     var step by remember { mutableStateOf(1) }
     BackHandler(enabled = step == 2) { step = 1 }
     Crossfade(targetState = step, animationSpec = androidx.compose.animation.core.tween(300), label = "startbuilder") { s ->
-        if (s == 1) TemplateStep(defs, labels, onNext = { step = 2 }) else RowsStep(defs, labels, onBack = { step = 1 })
+        if (s == 1) TemplateStep(screen, defs, labels, onNext = { step = 2 }) else RowsStep(screen, defs, labels, onBack = { step = 1 })
     }
 }
 
 @Composable
-private fun TemplateStep(defs: List<RowDef>, labels: Map<String, String>, onNext: () -> Unit) {
-    val list = remember { templates() }
+private fun TemplateStep(screen: String, defs: List<RowDef>, labels: Map<String, String>, onNext: () -> Unit) {
+    val list = remember(screen) { templates(screen) }
     var selected by remember { mutableStateOf(0) }
     Column(Modifier.fillMaxSize().padding(start = 72.dp, end = 72.dp, top = 44.dp, bottom = 36.dp)) {
-        Text("Kies een template voor Start", fontSize = 34.sp, fontWeight = FontWeight.Medium)
+        Text("Kies een template voor " + (when (screen) { "films" -> "Films"; "series" -> "Series"; else -> "Start" }), fontSize = 34.sp, fontWeight = FontWeight.Medium)
         Text("Je kunt daarna nog alles aanpassen", fontSize = 18.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             list.forEachIndexed { i, t ->
-                TemplateCard(t, templateIds(t, defs), labels, i == selected) { selected = i }
+                TemplateCard(t, templateIds(screen, t, defs), labels, i == selected) { selected = i }
             }
         }
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             BuilderButton("Toepassen", primary = true, modifier = Modifier.width(240.dp)) {
-                applyTemplate(list[selected], defs)
+                applyTemplate(screen, list[selected], defs)
                 onNext()
             }
             BuilderButton("Zelf aanpassen", primary = false) { onNext() }
@@ -186,7 +213,11 @@ private fun MiniStart(ids: List<String>, modifier: Modifier) {
 
 private class AvailEntry(val header: String?, val id: String?, val index: Int)
 
-private fun categoryOf(id: String): Int = when {
+private fun categoryOf(screen: String, id: String): Int = if (screen != "home") when {
+    id.startsWith("col:g") -> 1
+    id.startsWith("pl:") -> 2
+    else -> 0
+} else when {
     id == "favorites" || id == "continue" || id == "trendingMovies" || id == "trendingShows" -> 0
     id.startsWith("mcol:g") || id.startsWith("scol:g") -> 3
     id.startsWith("mcol:") || id == "recentMovies" -> 1
@@ -194,11 +225,13 @@ private fun categoryOf(id: String): Int = when {
     else -> 1
 }
 
-private val CategoryNames = listOf("⭐ Aanbevolen", "🎬 Films", "📺 Series", "🏷️ Genres")
+private val HomeCategoryNames = listOf("⭐ Aanbevolen", "🎬 Films", "📺 Series", "🏷️ Genres")
+private val VodCategoryNames = listOf("⭐ Aanbevolen", "🏷️ Genres", "📁 Mijn playlist-mappen")
 
 @Composable
-private fun RowsStep(defs: List<RowDef>, labels: Map<String, String>, onBack: () -> Unit) {
-    val prefs = Repo.rowPrefs("home", defs)
+private fun RowsStep(screen: String, defs: List<RowDef>, labels: Map<String, String>, onBack: () -> Unit) {
+    val CategoryNames = if (screen == "home") HomeCategoryNames else VodCategoryNames
+    val prefs = Repo.rowPrefs(screen, defs)
     val on = prefs.filter { it.visible }
     val off = prefs.filter { !it.visible }
 
@@ -207,7 +240,7 @@ private fun RowsStep(defs: List<RowDef>, labels: Map<String, String>, onBack: ()
     run {
         var n = 0
         for (cat in CategoryNames.indices) {
-            val inCat = off.filter { categoryOf(it.id) == cat }
+            val inCat = off.filter { categoryOf(screen, it.id) == cat }
             if (inCat.isEmpty()) continue
             entries.add(AvailEntry(CategoryNames[cat], null, -1))
             inCat.forEach { entries.add(AvailEntry(null, it.id, n++)) }
@@ -241,14 +274,14 @@ private fun RowsStep(defs: List<RowDef>, labels: Map<String, String>, onBack: ()
         val t = l[a]
         l[a] = l[b]
         l[b] = t
-        Repo.saveRowPrefs("home", l)
+        Repo.saveRowPrefs(screen, l)
     }
     fun remove(k: Int) {
         val l = prefs.toMutableList()
         val vis = l.indices.filter { l[it].visible }
         val a = vis.getOrNull(k) ?: return
         l[a] = l[a].copy(visible = false)
-        Repo.saveRowPrefs("home", l)
+        Repo.saveRowPrefs(screen, l)
         focusLater(true, minOf(k, vis.size - 2))
     }
     fun add(id: String, availIndex: Int) {
@@ -257,7 +290,7 @@ private fun RowsStep(defs: List<RowDef>, labels: Map<String, String>, onBack: ()
         if (i < 0) return
         val item = l.removeAt(i).copy(visible = true)
         l.add(l.indexOfLast { it.visible } + 1, item)
-        Repo.saveRowPrefs("home", l)
+        Repo.saveRowPrefs(screen, l)
         focusLater(false, minOf(availIndex, availCount - 2))
     }
 
@@ -265,7 +298,7 @@ private fun RowsStep(defs: List<RowDef>, labels: Map<String, String>, onBack: ()
         Box(Modifier.background(Color(0x2EFFFFFF), RoundedCornerShape(16.dp))) {
             Text("Stap 2 van 2", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
         }
-        Text("Stel je Start samen", fontSize = 34.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
+        Text("Stel je " + (when (screen) { "films" -> "Films"; "series" -> "Series"; else -> "Start" }) + " samen", fontSize = 34.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
         Row(Modifier.weight(1f).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("OP START", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD4D8E6), modifier = Modifier.padding(bottom = 8.dp))
@@ -291,7 +324,7 @@ private fun RowsStep(defs: List<RowDef>, labels: Map<String, String>, onBack: ()
             Column(Modifier.weight(1f)) {
                 Text("BESCHIKBAAR", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD4D8E6), modifier = Modifier.padding(bottom = 8.dp))
                 if (entries.isEmpty()) {
-                    Text("Alle rijen staan al op Start.", fontSize = 18.sp, color = Color(0xFFD4D8E6))
+                    Text("Alle rijen staan al op de pagina.", fontSize = 18.sp, color = Color(0xFFD4D8E6))
                 }
                 LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(entries.size, key = { entries[it].header ?: entries[it].id ?: "x$it" }) { n ->

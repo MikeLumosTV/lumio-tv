@@ -173,7 +173,7 @@ internal val PlayOutlineIcon: androidx.compose.ui.graphics.vector.ImageVector = 
 }.build()
 
 @Composable
-private fun PlayButton(modifier: Modifier = Modifier, label: String, progress: Float? = null, onClick: () -> Unit) {
+private fun PlayButton(modifier: Modifier = Modifier, label: String, progress: Float? = null, fillWidth: Boolean = false, showIcon: Boolean = true, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
         modifier = modifier.height(43.dp),
@@ -187,11 +187,13 @@ private fun PlayButton(modifier: Modifier = Modifier, label: String, progress: F
         Row(
             Modifier
                 .padding(horizontal = 24.dp)
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(PlayOutlineIcon, contentDescription = null, tint = Color(0xFF2B2F4A), modifier = Modifier.size(24.dp))
-            Text(label, color = Color(0xFF2B2F4A), fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+            if (showIcon) Icon(PlayOutlineIcon, contentDescription = null, tint = Color(0xFF2B2F4A), modifier = Modifier.size(24.dp))
+            Text(label, color = Color(0xFF2B2F4A), fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = if (showIcon) 8.dp else 0.dp))
         }
         // Voortgang van wat je al keek: een dun streepje onderin de knop.
         if (progress != null) {
@@ -219,12 +221,12 @@ private fun ScoreBadge(label: String, value: Double?, color: Color, percent: Boo
 
 /** Beschrijving van maximaal drie regels; met OK op de tekst open je de volledige beschrijving. */
 @Composable
-private fun Overview(text: String, onMore: () -> Unit) {
+private fun Overview(text: String, width: androidx.compose.ui.unit.Dp = 640.dp, topPad: androidx.compose.ui.unit.Dp = 18.dp, onMore: () -> Unit) {
     if (text.isEmpty()) return
     // Drie regels grijze tekst; met OK op de tekst open je de volledige beschrijving.
     FocusSurface(
         onClick = onMore,
-        modifier = Modifier.padding(top = 18.dp).width(640.dp),
+        modifier = Modifier.padding(top = topPad).width(width),
         shape = RoundedCornerShape(8.dp),
         container = Color.Transparent,
         focusedContainer = Color(0x22FFFFFF),
@@ -337,46 +339,66 @@ fun MovieDetailScreen(movie: Movie) {
     // Eerste scherm: achtergrond met logo, knoppen en info onderaan. Naar beneden scrollen toont cast en meer.
     Box(Modifier.fillMaxSize()) {
         BlurredBackdrop(meta?.backdrop ?: movie.poster, scrolled)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF2585B7C), 0.5f to Color(0xB3585B7C), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0x80585B7C), 0.5f to Color(0x26585B7C), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 0.62f to Color(0x99252840), 1f to Color(0xF2252840))))
         Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
-                Box(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
-                    Column(Modifier.align(Alignment.TopStart).padding(start = 67.dp, top = 58.dp).width(780.dp)) {
-                        Text(title, fontSize = 40.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val yearLine = listOfNotNull(
-                            meta?.year ?: cleaned.year,
-                            meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" },
-                            meta?.seasons?.let { if (it == 1) "1 seizoen" else "$it seizoenen" },
-                        ).joinToString("  ·  ")
-                        if (yearLine.isNotEmpty()) Text(yearLine, fontSize = 18.sp, color = Color(0xFFB4B8C8), modifier = Modifier.padding(top = 6.dp))
-                        Overview(overview) { showMore = true }
-                        InfoGrid(meta?.genres?.firstOrNull(), meta)
-                        Row(Modifier.padding(top = 29.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (movie.id.startsWith("tmdb:")) {
-                                Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
-                            } else {
-                                PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else "Afspelen") {
-                                    playMovie(resume?.positionMs ?: 0L)
-                                }
-                            }
-                            FavButton("m:${movie.id}")
-                            meta?.tmdbId?.let { tid ->
-                                val seen = Repo.isWatchedMovie(tid)
-                                ActionPill(if (seen) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle, if (seen) "Bekeken" else "Bekeken?", seen) { Repo.setWatchedMovie(tid, !seen) }
-                            }
-                            if (trailer != null) {
-                                ActionPill(Icons.Outlined.VideoLibrary, "Trailer") {
-                                    runCatching {
-                                        Repo.appContext.startActivity(
-                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$trailer"))
-                                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                                        )
+                val rated = (meta?.rated?.takeIf { it != "-" && it.isNotBlank() } ?: meta?.cert?.takeIf { it != "-" && it.isNotBlank() })?.let { if (it.toIntOrNull() != null) "$it+" else it }
+                val infoLine = listOfNotNull(
+                    meta?.genres?.firstOrNull(),
+                    meta?.year ?: cleaned.year,
+                    meta?.runtime?.takeIf { it > 0 }?.let { if (it >= 60) "${it / 60} u ${it % 60} m" else "$it min" },
+                    rated,
+                ).joinToString("  •  ")
+                val logo = meta?.logo
+                Box(Modifier.fillParentMaxHeight().fillMaxWidth()) {
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = 67.dp, end = 67.dp, bottom = 40.dp)) {
+                        if (logo != null) {
+                            AsyncImage(
+                                model = logo,
+                                contentDescription = title,
+                                contentScale = ContentScale.Fit,
+                                alignment = Alignment.BottomStart,
+                                modifier = Modifier.width(340.dp).height(100.dp),
+                            )
+                        } else {
+                            Text(title, fontSize = 52.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 720.dp))
+                        }
+                        Row(Modifier.padding(top = 22.dp), verticalAlignment = Alignment.Top) {
+                            Column(Modifier.width(430.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (movie.id.startsWith("tmdb:")) {
+                                        Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D), modifier = Modifier.width(215.dp))
+                                    } else {
+                                        PlayButton(Modifier.width(215.dp).focusRequester(focus), label = if (resume != null) "Hervat" else "Afspelen", fillWidth = true, showIcon = false) {
+                                            playMovie(resume?.positionMs ?: 0L)
+                                        }
                                     }
+                                    FavButton("m:${movie.id}", Modifier.width(209.dp), 43.dp, true, true)
                                 }
+                                meta?.tmdbId?.let { tid ->
+                                    val seen = Repo.isWatchedMovie(tid)
+                                    ActionPill(
+                                        if (seen) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                                        if (seen) "Bekeken" else "Markeer als bekeken",
+                                        seen,
+                                        Modifier.width(430.dp),
+                                        40.dp,
+                                        true,
+                                        true,
+                                        false,
+                                        true,
+                                    ) { Repo.setWatchedMovie(tid, !seen) }
+                                }
+                            }
+                            Column(Modifier.padding(start = 40.dp).width(560.dp)) {
+                                if (infoLine.isNotEmpty()) Text(infoLine, fontSize = 19.sp, color = Color(0xFFE0E3EE))
+                                Overview(overview, 560.dp, 8.dp) { showMore = true }
                             }
                         }
-                                            }
+                        ScoresRow(meta)
+                    }
                 }
             }
             item {
@@ -718,13 +740,7 @@ private fun EpisodeCard(ep: Episode, em: EpMeta?, progress: Float?, watched: Boo
                 modifier = Modifier.fillMaxSize(),
             )
             if (watched) {
-                Icon(
-                    Icons.Filled.CheckCircle,
-                    contentDescription = "Bekeken",
-                    tint = Color.White,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp)
-                        .background(Color(0xCC000000), androidx.compose.foundation.shape.CircleShape),
-                )
+                SeenBadge(Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
             if (progress != null) ProgressBar(progress, Modifier.align(Alignment.BottomStart))
         }
@@ -789,10 +805,10 @@ private fun Modifier.androidx_dashed(): Modifier = this.drawBehind {
 }
 
 @Composable
-private fun ActionPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, onClick: () -> Unit) {
+private fun ActionPill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean = false, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 36.dp, fill: Boolean = false, outline: Boolean = false, showIcon: Boolean = true, showLabel: Boolean = true, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
-        modifier = Modifier.height(36.dp),
+        modifier = modifier.height(height).then(if (outline) Modifier.border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(height / 2)) else Modifier),
         shape = RoundedCornerShape(18.dp),
         container = if (active) Color(0xCC2E7D32) else Color(0x1FFFFFFF),
         focusedContainer = Color.White,
@@ -800,17 +816,17 @@ private fun ActionPill(icon: androidx.compose.ui.graphics.vector.ImageVector, la
         focusedScale = 1.06f,
         showBorder = false,
     ) {
-        Row(Modifier.padding(horizontal = 22.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(label, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
+        Row(Modifier.padding(horizontal = 22.dp).fillMaxHeight().then(if (fill) Modifier.fillMaxWidth() else Modifier), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (showIcon) Icon(icon, contentDescription = label, modifier = Modifier.size(if (showLabel) 20.dp else 24.dp))
+            if (showLabel) Text(label, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = if (showIcon) 8.dp else 0.dp))
         }
     }
 }
 
 @Composable
-private fun FavButton(key: String) {
+private fun FavButton(key: String, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 36.dp, fill: Boolean = false, iconOnly: Boolean = false) {
     val fav = key in Repo.favorites
-    ActionPill(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favoriet", fav) { Repo.toggleFav(key) }
+    ActionPill(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favoriet", fav, modifier, height, fill, iconOnly, true, !iconOnly) { Repo.toggleFav(key) }
 }
 
 /** Scores met een logo ervoor. Staat er een bestand score_imdb, score_rt, score_metacritic of score_tmdb (png) in res/drawable, dan wordt dat getoond; anders een eigen pictogram. */
@@ -927,7 +943,7 @@ private fun ScoreItem(icon: @Composable () -> Unit, value: String, label: String
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         icon()
         Column {
-            Text(value, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Text(value, fontSize = 26.sp, fontWeight = FontWeight.Medium)
             Text(label, fontSize = 13.sp, color = Color(0xFFB4B8C8))
         }
     }
@@ -941,8 +957,8 @@ private fun ScoresRow(meta: nl.lumio.tv.data.Meta?) {
     val ms = meta?.metascore?.takeIf { it > 0 }
     val tm = meta?.rating?.takeIf { it > 0 }
     if (meta == null) return
-    Text("SCORES", fontSize = 16.sp, letterSpacing = 0.5.sp, color = Color(0xFFC4C7D6), modifier = Modifier.padding(top = 36.dp, bottom = 12.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(34.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text("SCORES", fontSize = 16.sp, letterSpacing = 0.5.sp, color = Color(0xFFC4C7D6), modifier = Modifier.padding(top = 26.dp, bottom = 10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(46.dp), verticalAlignment = Alignment.CenterVertically) {
         ScoreItem({ TomatoMark() }, rt?.let { "$it%" } ?: "–", "Tomatometer")
         ScoreItem({ MetaMark() }, ms?.toString() ?: "–", "Metascore")
         ScoreItem({ ImdbMark() }, imdb?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "–", "IMDb")

@@ -2,6 +2,7 @@ package nl.lumio.tv.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -227,13 +228,7 @@ fun PosterCard(
                 )
             }
             if (watched) {
-                Icon(
-                    androidx.compose.material.icons.Icons.Filled.CheckCircle,
-                    contentDescription = "Bekeken",
-                    tint = Color.White,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp)
-                        .background(Color(0xCC000000), androidx.compose.foundation.shape.CircleShape),
-                )
+                SeenBadge(Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
             if (progress != null) ProgressBar(progress, Modifier.align(Alignment.BottomStart))
         }
@@ -413,5 +408,27 @@ fun MoreCard(onClick: () -> Unit) {
             Icon(Icons.Outlined.ChevronRight, contentDescription = null, modifier = Modifier.size(44.dp))
             Text("Meer", fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
+    }
+}
+
+
+/** "Gezien": doorzichtig rond bolletje met een wit vinkje en een witte rand, rechtsboven op een poster. */
+@Composable
+fun SeenBadge(modifier: Modifier = Modifier) {
+    val circle = androidx.compose.foundation.shape.CircleShape
+    Box(
+        modifier
+            .size(32.dp)
+            .background(Color(0x40161A30), circle)
+            .background(Color(0x38FFFFFF), circle)
+            .border(2.dp, Color(0xD9FFFFFF), circle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            androidx.compose.material.icons.Icons.Filled.Check,
+            contentDescription = "Gezien",
+            tint = Color.White,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }

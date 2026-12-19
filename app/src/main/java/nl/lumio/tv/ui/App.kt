@@ -139,7 +139,7 @@ fun LumioApp() {
                     is Overlay.Player -> PlayerScreen(t.item)
                     is Overlay.MovieDetail -> MovieDetailScreen(t.movie)
                     is Overlay.ShowDetail -> ShowDetailScreen(t.show)
-                    is Overlay.ManageRows -> if (t.screen == "home") StartBuilder() else ManageRowsScreen(t.screen)
+                    is Overlay.ManageRows -> if (t.screen == "home" || t.screen == "films" || t.screen == "series") StartBuilder(t.screen) else ManageRowsScreen(t.screen)
                     Overlay.ManageContent -> ManageContentScreen()
                     is Overlay.Collection -> CollectionScreen(t.title, t.items)
                     is Overlay.Search -> {
