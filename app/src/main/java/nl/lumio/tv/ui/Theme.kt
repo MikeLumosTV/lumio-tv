@@ -152,7 +152,8 @@ fun LiveBackground(seed: String) {
 @Composable
 fun GlassBackground() {
     val ctx = LocalContext.current
-    val onMedia = Nav.tab == NavTab.Start || Nav.tab == NavTab.Films || Nav.tab == NavTab.Series
+    // Op Start staat de slide al groot in beeld; daar blijft de achtergrond een rustig kleurverloop. Alleen Films en Series krijgen het wazige beeld.
+    val onMedia = Nav.tab == NavTab.Films || Nav.tab == NavTab.Series
     val sp = Nav.spotlight ?: Repo.trendingMovies.firstOrNull()?.let { Spot(true, it.name, it.poster) }
     val meta = if (sp != null) rememberMeta(sp.movie, sp.name) else null
     val wanted = if (onMedia) (meta?.backdrop ?: sp?.fallback) else null
