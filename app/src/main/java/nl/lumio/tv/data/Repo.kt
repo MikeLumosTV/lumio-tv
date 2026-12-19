@@ -1046,6 +1046,15 @@ object Repo {
         prefs.edit().putString(pk("lastep"), arr.toString()).apply()
     }
 
+    /** De aflevering na deze in je playlist, voor "Hierna" en automatisch doorspelen. Null bij films, losse afleveringen of de laatste aflevering. */
+    suspend fun nextEpisode(item: PlayItem): Episode? {
+        if (item.isLive || item.season <= 0) return null
+        val show = findShow(item.title, item.tmdb) ?: return null
+        val eps = runCatching { episodes(show) }.getOrNull() ?: return null
+        return eps.filter { it.season > item.season || (it.season == item.season && it.number > item.episode) }
+            .minWithOrNull(compareBy<Episode>({ it.season }, { it.number }))
+    }
+
     private fun findShow(title: String, tmdb: Int?): Show? = showsUnique.firstOrNull { s ->
         val m = metas[metaKey(false, s.name)]
         (tmdb != null && m?.tmdbId == tmdb) || (m?.title ?: TitleCleaner.clean(s.name).title) == title

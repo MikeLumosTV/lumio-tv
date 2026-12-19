@@ -37,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.launch
 import androidx.compose.ui.focus.onFocusChanged
@@ -256,9 +258,13 @@ private fun menuEntries(): List<NavEntry> = buildList {
 
 /** Menubalk bovenaan: profiel links, pil met tabs in het midden, klok rechts. */
 @Composable
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
+    // Wie van onder naar boven scrolt komt in het menu uit (op het actieve tabblad), niet bij het profiel.
+    val menuEntry = remember { androidx.compose.ui.focus.FocusRequester() }
+    val hasSel = searchActive || menuEntries().any { it.tab != null && it.tab == Nav.tab }
     val hide by androidx.compose.animation.core.animateFloatAsState(if (Nav.barHidden) 1f else 0f, androidx.compose.animation.core.tween(260), label = "balk")
-    Box(modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) Nav.barHidden = false }.graphicsLayer { translationY = -hide * 170.dp.toPx(); alpha = 1f - hide }.padding(top = 26.dp)) {
+    Box(modifier.fillMaxWidth().focusProperties { enter = { if (hasSel) menuEntry else androidx.compose.ui.focus.FocusRequester.Default } }.focusGroup().onFocusChanged { if (it.hasFocus) Nav.barHidden = false }.graphicsLayer { translationY = -hide * 170.dp.toPx(); alpha = 1f - hide }.padding(top = 26.dp)) {
         // Vaste achtergrond achter de menubalk: posters schuiven eronder door in plaats van eroverheen.
         // Bovenaan Start laat de slide de balk zelf achtergrond geven; zodra je scrolt komt de vaste achtergrond terug.
         val scrimAlpha by androidx.compose.animation.core.animateFloatAsState(if (Nav.heroAtTop) 0f else 1f, androidx.compose.animation.core.tween(250), label = "scrim")
@@ -349,6 +355,7 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
             menuEntries().forEach { e ->
                 val selected = if (e.tab == null) searchActive else (!searchActive && Nav.tab == e.tab)
                 FocusSurface(
+                    modifier = if (selected) Modifier.focusRequester(menuEntry) else Modifier,
                     onClick = {
                         if (e.tab == null) {
                             if (Nav.stack.lastOrNull() !is Overlay.Search) Nav.open(Overlay.Search)

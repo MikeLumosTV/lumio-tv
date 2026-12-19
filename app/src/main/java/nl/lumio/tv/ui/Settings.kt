@@ -362,6 +362,7 @@ private fun PlayerSettingsPage(back: () -> Unit) {
             SSection("SERIES", listOf(
                 sToggle("Volgende aflevering automatisch starten", "p_autonext", true),
                 sToggle("Hervatten waar je gebleven was", "p_resume", true),
+                sToggle("Voorbeeldbeeld bij spoelen", "scrub_thumbs", true, sub = "Toont een stilstaand beeld boven de tijdlijn. Haalt de beelden op via een tweede verbinding; zet dit uit als je aanbieder maar één verbinding toestaat."),
             )),
             SSection("INFO IN DE SPELER", listOf(
                 sToggle("Streaminfo tonen (resolutie, HDR, fps)", "p_info", true),

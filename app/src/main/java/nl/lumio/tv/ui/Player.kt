@@ -34,6 +34,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.coerceIn
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -64,6 +76,7 @@ import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.withLock
 import nl.lumio.tv.data.PlayItem
 import nl.lumio.tv.data.Repo
 import nl.lumio.tv.data.USER_AGENT
@@ -77,6 +90,54 @@ private fun fmtTime(ms: Long): String {
     val m = (s % 3600) / 60
     val sec = s % 60
     return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, sec) else String.format(Locale.US, "%02d:%02d", m, sec)
+}
+
+/** Haalt stilstaande beelden uit de film voor het voorbeeldwolkje bij het spoelen. Werkt alleen als de bron dat toelaat; anders blijft het bij de tijd. */
+private class ThumbLoader(url: String) {
+    private val cache = android.util.LruCache<Long, android.graphics.Bitmap>(60)
+    private val mutex = kotlinx.coroutines.sync.Mutex()
+    private var retriever: android.media.MediaMetadataRetriever? = null
+    private var failed = false
+    private val clean: String
+    private val headers = HashMap<String, String>()
+
+    init {
+        val parsed = android.net.Uri.parse(url)
+        parsed.userInfo?.takeIf { it.isNotBlank() }?.let {
+            headers["Authorization"] = "Basic " + android.util.Base64.encodeToString(it.toByteArray(), android.util.Base64.NO_WRAP)
+        }
+        headers["User-Agent"] = USER_AGENT
+        clean = if (parsed.userInfo != null) parsed.buildUpon().encodedAuthority(parsed.host + (if (parsed.port != -1) ":" + parsed.port else "")).build().toString() else url
+    }
+
+    fun cached(ms: Long): android.graphics.Bitmap? = cache.get(ms / 10_000)
+
+    suspend fun load(ms: Long): android.graphics.Bitmap? {
+        cached(ms)?.let { return it }
+        if (failed) return null
+        return withContext(Dispatchers.IO) {
+            mutex.withLock {
+                cached(ms)?.let { return@withLock it }
+                runCatching {
+                    val r = retriever ?: android.media.MediaMetadataRetriever().also { it.setDataSource(clean, headers); retriever = it }
+                    val raw = r.getFrameAtTime((ms / 10_000) * 10_000 * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    raw?.let {
+                        val w = 320
+                        val h = (it.height * (w.toFloat() / it.width)).toInt().coerceAtLeast(1)
+                        val b = android.graphics.Bitmap.createScaledBitmap(it, w, h, true)
+                        if (b !== it) it.recycle()
+                        cache.put(ms / 10_000, b)
+                        b
+                    }
+                }.getOrElse { failed = true; null }
+            }
+        }
+    }
+
+    fun release() {
+        runCatching { retriever?.release() }
+        retriever = null
+    }
 }
 
 private data class TrackOpt(val label: String, val groupIndex: Int = -1, val trackIndex: Int = -1, val selected: Boolean = false)
@@ -185,6 +246,16 @@ fun PlayerScreen(item: PlayItem) {
     var rootFocused by remember { mutableStateOf(false) }
     val rootFocus = remember { FocusRequester() }
     val clockFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    // Spoelen met voorbeeldwolkje, intro overslaan en de volgende aflevering.
+    var scrub by remember { mutableStateOf<Long?>(null) }
+    var thumb by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val thumbs = remember(item.key) { if (!item.isLive && Repo.sbool("scrub_thumbs", true)) ThumbLoader(item.url) else null }
+    DisposableEffect(thumbs) { onDispose { thumbs?.release() } }
+    var introDismissed by remember { mutableStateOf(false) }
+    var next by remember { mutableStateOf<nl.lumio.tv.data.Episode?>(null) }
+    var nextDismissed by remember { mutableStateOf(false) }
+    var advanced by remember { mutableStateOf(false) }
+    LaunchedEffect(item.key) { next = Repo.nextEpisode(item) }
 
     fun poke() {
         stamp = System.currentTimeMillis()
@@ -233,6 +304,45 @@ fun PlayerScreen(item: PlayItem) {
 
     BackHandler(enabled = menu != null) { menu = null }
 
+    fun goNext() {
+        val n = next ?: return
+        if (advanced) return
+        advanced = true
+        val ni = PlayItem("ep:${n.id}", item.title, "S${n.season} · E${n.number}", n.url, item.image, false, 0L, item.tmdb, n.season, n.number)
+        if (Nav.stack.isNotEmpty()) Nav.stack.removeAt(Nav.stack.lastIndex)
+        Nav.open(Overlay.Player(ni))
+    }
+    val nextOffer = next != null && !nextDismissed && dur > 0 && pos >= dur * 9 / 10
+    val introOffer = !item.isLive && item.episode > 0 && !introDismissed && !nextOffer && pos in 3_000L..200_000L
+    BackHandler(enabled = nextOffer && menu == null) { nextDismissed = true }
+    LaunchedEffect(introOffer) { if (introOffer) { delay(12_000); introDismissed = true } }
+    LaunchedEffect(exo) {
+        while (true) {
+            delay(500)
+            if (exo.playbackState == Player.STATE_ENDED && next != null && Repo.sbool("p_autonext", true)) goNext()
+        }
+    }
+    LaunchedEffect(scrub) {
+        val s = scrub ?: return@LaunchedEffect
+        delay(800)
+        exo.seekTo(s)
+        scrub = null
+    }
+    LaunchedEffect(scrub?.div(10_000)) {
+        val s = scrub ?: run { thumb = null; return@LaunchedEffect }
+        val t = thumbs ?: return@LaunchedEffect
+        thumb = t.cached(s)
+        if (thumb == null) {
+            delay(250)
+            t.load(s)?.let { thumb = it }
+        }
+    }
+    fun scrubBy(deltaMs: Long) {
+        if (item.isLive) return
+        val base = scrub ?: exo.currentPosition
+        scrub = (base + deltaMs).coerceIn(0L, if (dur > 0) dur else Long.MAX_VALUE)
+    }
+
     fun toggle() {
         exo.playWhenReady = !exo.playWhenReady
         poke()
@@ -249,11 +359,20 @@ fun PlayerScreen(item: PlayItem) {
                 if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (ev.key) {
                     Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause -> { toggle(); true }
-                    Key.MediaFastForward -> { if (!item.isLive) exo.seekTo(exo.currentPosition + 30_000); poke(); true }
-                    Key.MediaRewind -> { if (!item.isLive) exo.seekTo((exo.currentPosition - 30_000).coerceAtLeast(0)); poke(); true }
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (rootFocused) { toggle(); true } else false
-                    Key.DirectionLeft -> if (rootFocused) { if (!item.isLive) exo.seekTo((exo.currentPosition - 10_000).coerceAtLeast(0)); poke(); true } else false
-                    Key.DirectionRight -> if (rootFocused) { if (!item.isLive) exo.seekTo(exo.currentPosition + 10_000); poke(); true } else false
+                    Key.MediaFastForward -> { scrubBy(30_000); poke(); true }
+                    Key.MediaRewind -> { scrubBy(-30_000); poke(); true }
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (rootFocused) {
+                        if (nextOffer) goNext()
+                        else if (introOffer) { exo.seekTo(exo.currentPosition + 85_000); introDismissed = true; poke() }
+                        else toggle()
+                        true
+                    } else false
+                    Key.DirectionLeft, Key.DirectionRight -> if (rootFocused) {
+                        val rc = ev.nativeKeyEvent.repeatCount
+                        val step = if (rc >= 12) 60_000L else if (rc >= 4) 30_000L else 10_000L
+                        scrubBy(if (ev.key == Key.DirectionLeft) -step else step)
+                        poke(); true
+                    } else false
                     Key.DirectionUp, Key.DirectionDown -> { poke(); false }
                     else -> false
                 }
@@ -272,101 +391,145 @@ fun PlayerScreen(item: PlayItem) {
             },
         )
 
-        if (visible || menu != null) {
+        if (visible || menu != null || scrub != null) {
             // Zachte verlopen boven en onder, zodat tekst leesbaar blijft op elk beeld.
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(0f to Color(0x99000000), 0.22f to Color.Transparent, 0.55f to Color.Transparent, 1f to Color(0xF2000000))),
+                    .background(Brush.verticalGradient(0f to Color(0x66141428), 0.2f to Color.Transparent, 0.5f to Color.Transparent, 1f to Color(0xEB141428))),
             )
-            Row(
-                Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = 64.dp, end = 64.dp, top = 40.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(item.title, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    if (item.subtitle.isNotBlank()) {
-                        Text(item.subtitle, fontSize = 20.sp, color = Color(0xFFD0D0D0), modifier = Modifier.padding(top = 2.dp))
-                    }
-                }
-                Text(clockFmt.format(Date()), fontSize = 28.sp, fontWeight = FontWeight.Medium)
-            }
+            Text(clockFmt.format(Date()), fontSize = 26.sp, fontWeight = FontWeight.Medium, modifier = Modifier.align(Alignment.TopEnd).padding(end = 64.dp, top = 40.dp))
 
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, end = 64.dp, bottom = 48.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (item.isLive) {
-                        Text(
-                            "LIVE",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.background(Color(0xFFE53935), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 3.dp),
-                        )
-                        Spacer(Modifier.width(14.dp))
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 64.dp, end = 64.dp, bottom = 44.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title, fontSize = 38.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        if (item.subtitle.isNotBlank()) {
+                            Text(item.subtitle, fontSize = 20.sp, color = Color(0xFFE6DDF0), modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (item.isLive) {
+                                Text(
+                                    "LIVE",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.background(Color(0xFFE53935), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 3.dp),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                            }
+                            chips.forEach { c ->
+                                Text(
+                                    c,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .background(Color(0x29FFFFFF), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
                     }
-                    chips.forEach { c ->
-                        Text(
-                            c,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .background(Color(0x33FFFFFF), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 3.dp),
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Row(
-                        Modifier.background(Color(0x40000000), RoundedCornerShape(28.dp)).padding(horizontal = 6.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         PlayerIcon(Icons.Outlined.Subtitles, "Ondertitels") { menu = "subs"; poke() }
                         PlayerIcon(Icons.Outlined.GraphicEq, "Audio") { menu = "audio"; poke() }
                         PlayerIcon(Icons.Outlined.MoreHoriz, "Info") { menu = "info"; poke() }
                     }
                 }
                 if (!item.isLive) {
-                    val f = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
-                    Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmtTime(pos), fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(84.dp))
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0x40FFFFFF)),
-                        ) {
-                            Box(Modifier.fillMaxWidth(f).fillMaxSize().background(Color.White))
+                    val shown = scrub ?: pos
+                    val f = if (dur > 0) (shown.toFloat() / dur).coerceIn(0f, 1f) else 0f
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 18.dp).height(18.dp)) {
+                        val w = maxWidth
+                        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x4DFFFFFF)))
+                        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
+                        Box(Modifier.align(Alignment.CenterStart).offset(x = (w * f - 9.dp).coerceIn(0.dp, w - 18.dp)).size(18.dp).background(Color.White, CircleShape))
+                        if (scrub != null) {
+                            // Voorbeeldwolkje boven de lijn: stilstaand beeld (als de bron dat toelaat) en de tijd.
+                            Column(
+                                Modifier.align(Alignment.TopStart).offset(x = (w * f - 85.dp).coerceIn(0.dp, w - 170.dp), y = (-132).dp).width(170.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xCC2A2E4A)).border(2.dp, Color.White, RoundedCornerShape(14.dp)),
+                                    contentAlignment = Alignment.BottomCenter,
+                                ) {
+                                    thumb?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                    Text(
+                                        fmtTime(shown),
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.fillMaxWidth().background(Color(0x99141428)).padding(vertical = 3.dp),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    )
+                                }
+                            }
                         }
-                        Text("-" + fmtTime((dur - pos).coerceAtLeast(0)), fontSize = 20.sp, color = Color(0xFFD0D0D0), textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(96.dp))
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        Text(fmtTime(shown), fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text("-" + fmtTime((dur - shown).coerceAtLeast(0)), fontSize = 18.sp, color = Color(0xFFE6DDF0))
                     }
                 }
             }
-            if (!playing && menu == null) {
+            if (!playing && menu == null && scrub == null) {
                 Box(
-                    Modifier.align(Alignment.Center).size(96.dp).background(Color(0x66000000), CircleShape),
+                    Modifier.align(Alignment.Center).size(120.dp).background(Color(0x33FFFFFF), CircleShape).border(1.dp, Color(0x59FFFFFF), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.Pause, contentDescription = "Gepauzeerd", modifier = Modifier.size(52.dp))
+                    Icon(Icons.Outlined.Pause, contentDescription = "Gepauzeerd", modifier = Modifier.size(60.dp))
+                }
+            }
+        }
+
+        // Intro overslaan: een zwevende knop in de eerste minuten van een aflevering. OK drukt erop.
+        if (introOffer && menu == null) {
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(end = 64.dp, bottom = if (visible) 190.dp else 80.dp).background(Color(0x40FFFFFF), RoundedCornerShape(26.dp)).border(1.dp, Color(0x59FFFFFF), RoundedCornerShape(26.dp)).padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Intro overslaan", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("  OK", fontSize = 14.sp, color = Color(0xCCFFFFFF))
+            }
+        }
+
+        // Hierna: vanaf 90% een kaartje met de volgende aflevering. OK speelt hem meteen, Terug sluit het kaartje.
+        val nn = next
+        if (nextOffer && nn != null && menu == null) {
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(end = 64.dp, top = 84.dp).width(380.dp).background(Color(0x4D282038), RoundedCornerShape(20.dp)).border(1.dp, Color(0x59FFFFFF), RoundedCornerShape(20.dp)).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(width = 120.dp, height = 72.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x33FFFFFF))) {
+                    val img = nn.image ?: item.image
+                    if (img != null) coil.compose.AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+                Column(Modifier.padding(start = 14.dp)) {
+                    Text("HIERNA", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE6DDF0))
+                    Text("S${nn.season} · E${nn.number}", fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("over ${fmtTime((dur - pos).coerceAtLeast(0))} · OK = nu", fontSize = 13.sp, color = Color(0xFFE6DDF0), maxLines = 1)
                 }
             }
         }
 
         if (menu != null) {
             val type = if (menu == "subs") C.TRACK_TYPE_TEXT else C.TRACK_TYPE_AUDIO
-            Box(Modifier.fillMaxSize().background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
-                // Zelfde stijl als de instellingenpagina's: blauwpaars paneel met een zachte kaart en afgeronde rijen.
+            Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.CenterEnd) {
+                // Glazen paneel aan de rechterkant.
                 Column(
                     Modifier
-                        .width(600.dp)
-                        .background(Color(0xFF585B7C), RoundedCornerShape(32.dp))
-                        .padding(22.dp),
+                        .padding(end = 48.dp)
+                        .width(460.dp)
+                        .background(Color(0xCC282038), RoundedCornerShape(28.dp))
+                        .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(28.dp))
+                        .padding(20.dp),
                 ) {
                     val title = when (menu) {
                         "subs" -> "Ondertitels"
                         "audio" -> "Audio"
                         else -> "Info"
                     }
-                    Text(title, fontSize = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 10.dp, bottom = 14.dp))
+                    Text(title, fontSize = 28.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 10.dp, bottom = 12.dp))
                     if (menu == "info") {
                         val lines = buildList {
                             add(item.title)
@@ -387,8 +550,8 @@ fun PlayerScreen(item: PlayItem) {
                             MenuRow("Sluiten", false, Modifier.focusRequester(focus)) { menu = null }
                         } else {
                             LazyColumn(
-                                Modifier.height((opts.size.coerceAtMost(5) * 66 + 20).dp).background(Color(0x14FFFFFF), RoundedCornerShape(28.dp)),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(10.dp),
+                                Modifier.height((opts.size.coerceAtMost(5) * 66 + 20).dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 items(opts.size) { i ->
@@ -423,9 +586,9 @@ fun PlayerScreen(item: PlayItem) {
 private fun PlayerIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
-        modifier = Modifier.padding(horizontal = 3.dp).size(46.dp),
+        modifier = Modifier.padding(horizontal = 5.dp).size(50.dp),
         shape = CircleShape,
-        container = Color.Transparent,
+        container = Color(0x29FFFFFF),
         focusedContainer = Color.White,
         focusedContent = Color.Black,
         focusedScale = 1.1f,
