@@ -176,7 +176,8 @@ fun GlassBackground() {
             if (u != null) {
                 // Heel klein geladen en uitgerekt: dat is al vervaagd en vraagt veel minder van de tv dan echt vervagen.
                 AsyncImage(
-                    model = ImageRequest.Builder(ctx).data(u).size(64, 36).allowHardware(true).build(),
+                    // EXACT en een eigen cachesleutel: anders hergebruikt Coil het grote plaatje van de slide en is de achtergrond scherp.
+                    model = ImageRequest.Builder(ctx).data(u).size(64, 36).precision(coil.size.Precision.EXACT).memoryCacheKey("achtergrond|$u").build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
