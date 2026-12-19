@@ -365,8 +365,7 @@ private fun ProfileTile(p: Profile?, label: String, auto: Boolean, onFocus: () -
         Box(Modifier.height(100.dp), contentAlignment = Alignment.Center) {
             FocusSurface(
                 onClick = onClick,
-                onLongClick = onLong,
-                modifier = Modifier.size(size).onFocusChanged { focused = it.hasFocus; if (it.hasFocus) onFocus() },
+                modifier = Modifier.size(size).holdToMenu(onLong, onClick).onFocusChanged { focused = it.hasFocus; if (it.hasFocus) onFocus() },
                 shape = CircleShape,
                 container = if (p == null) Color(0x59000000) else Color.Transparent,
                 focusedContainer = if (p == null) Color(0x80000000) else Color.Transparent,
@@ -479,26 +478,42 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
             color = Color(0xFFD4D8E6),
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 44.dp),
         )
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 100.dp).width(700.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            ProfileAvatar(preview, 200.dp)
-            Box(Modifier.padding(top = 22.dp).width(340.dp)) {
-                PillField("", "Naam", name) { name = it.take(20); missing = false }
+        Column(Modifier.align(Alignment.TopCenter).padding(top = 84.dp).width(760.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            ProfileAvatar(preview, 220.dp)
+            Box(Modifier.padding(top = 14.dp).width(380.dp)) {
+                PillField("", "Typ een naam, bijv. Lisa", name) { name = it.take(20); missing = false }
             }
-            if (missing) Text("Geef het profiel eerst een naam.", fontSize = 16.sp, color = Color(0xFFFF8A80), modifier = Modifier.padding(top = 6.dp))
-            Text("Kies een andere figuur", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color(0xFFD4D8E6), modifier = Modifier.padding(top = 22.dp, bottom = 8.dp))
+            if (missing) Text("Geef het profiel eerst een naam.", fontSize = 16.sp, color = Color(0xFFFF8A80), modifier = Modifier.padding(top = 4.dp))
+            Text("of kies snel:", fontSize = 15.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("Ik", "Partner", "Kinderen", "Gast", "Oma", "Opa").forEach { n ->
+                    FocusSurface(
+                        onClick = { name = n; missing = false; kids = n == "Kinderen" },
+                        shape = RoundedCornerShape(22.dp),
+                        container = if (name == n) Color(0x59FFFFFF) else Color(0x29FFFFFF),
+                        focusedContainer = Color.White,
+                        focusedContent = Color.Black,
+                        focusedScale = 1.08f,
+                        showBorder = false,
+                    ) {
+                        Text(n, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                    }
+                }
+            }
+            Text("Kies een figuur", fontSize = 15.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(top = 12.dp))
             androidx.compose.foundation.lazy.LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(AvatarGroups.first().second) { a ->
                     val on = a == avatar
                     FocusSurface(
                         onClick = { avatar = a },
-                        modifier = Modifier.size(64.dp),
+                        modifier = Modifier.size(76.dp),
                         shape = CircleShape,
                         container = Color.Transparent,
                         focusedContainer = Color.Transparent,
-                        focusedScale = 1.18f,
+                        focusedScale = 1.15f,
                         showBorder = false,
                     ) {
                         val img = avatarPainter(a)
@@ -509,44 +524,45 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
                 item {
                     FocusSurface(
                         onClick = { picker = true },
-                        modifier = Modifier.size(64.dp),
+                        modifier = Modifier.size(76.dp),
                         shape = CircleShape,
                         container = Color(0x59000000),
                         focusedContainer = Color(0x99000000),
-                        focusedScale = 1.18f,
+                        focusedScale = 1.15f,
                         showBorder = false,
                     ) {
-                        Text("Meer", fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.align(Alignment.Center))
+                        Text("Meer", fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.align(Alignment.Center))
                     }
                 }
             }
+        }
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            FocusSurface(
+                onClick = { save() },
+                modifier = Modifier.width(240.dp),
+                shape = RoundedCornerShape(30.dp),
+                container = Color.White,
+                focusedContainer = Color.White,
+                focusedContent = Color.Black,
+                focusedScale = 1.06f,
+                showBorder = true,
+            ) {
+                Text("Opslaan", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B2F4A), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
+            }
             FocusSurface(
                 onClick = { kids = !kids },
-                modifier = Modifier.padding(top = 10.dp).width(340.dp),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(30.dp),
                 container = Color(0x26FFFFFF),
                 focusedContainer = Color.White,
                 focusedContent = Color.Black,
-                focusedScale = 1.02f,
+                focusedScale = 1.04f,
                 showBorder = false,
             ) {
-                Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Kinderprofiel", fontSize = 19.sp, modifier = Modifier.weight(1f))
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Kinderprofiel", fontSize = 18.sp)
                     AndroidSwitch(kids)
                 }
             }
-        }
-        FocusSurface(
-            onClick = { save() },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp).width(240.dp),
-            shape = RoundedCornerShape(30.dp),
-            container = Color.White,
-            focusedContainer = Color.White,
-            focusedContent = Color.Black,
-            focusedScale = 1.06f,
-            showBorder = true,
-        ) {
-            Text("Opslaan", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2B2F4A), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp))
         }
     }
 }

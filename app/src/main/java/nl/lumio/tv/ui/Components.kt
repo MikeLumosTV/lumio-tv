@@ -27,6 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,6 +94,50 @@ fun FocusSurface(
         ),
         content = content,
     )
+}
+
+private class HoldState { var job: kotlinx.coroutines.Job? = null; var fired = false }
+
+/**
+ * Lang indrukken van OK/Enter, ook als de afstandsbediening geen toetsherhaling stuurt: na een halve seconde
+ * gaat [onLong] af, korter indrukken is gewoon een klik. Zonder [onLong] verandert er niets.
+ */
+@Composable
+fun Modifier.holdToMenu(onLong: (() -> Unit)?, onClick: () -> Unit): Modifier {
+    if (onLong == null) return this
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val curLong by androidx.compose.runtime.rememberUpdatedState(onLong)
+    val curClick by androidx.compose.runtime.rememberUpdatedState(onClick)
+    val state = remember { HoldState() }
+    return this.onPreviewKeyEvent { ev ->
+        val k = ev.key
+        if (k != androidx.compose.ui.input.key.Key.DirectionCenter && k != androidx.compose.ui.input.key.Key.Enter && k != androidx.compose.ui.input.key.Key.NumPadEnter) {
+            return@onPreviewKeyEvent false
+        }
+        when (ev.type) {
+            androidx.compose.ui.input.key.KeyEventType.KeyDown -> {
+                if (ev.nativeKeyEvent.repeatCount == 0) {
+                    state.job?.cancel()
+                    state.fired = false
+                    state.job = scope.launch {
+                        kotlinx.coroutines.delay(550)
+                        state.fired = true
+                        curLong()
+                    }
+                }
+                true
+            }
+            androidx.compose.ui.input.key.KeyEventType.KeyUp -> {
+                val wasFired = state.fired
+                state.job?.cancel()
+                state.job = null
+                state.fired = false
+                if (!wasFired) curClick()
+                true
+            }
+            else -> false
+        }
+    }
 }
 
 /** Haalt TMDB-gegevens op voor een IPTV-titel. Geeft null zolang er niets is (of geen sleutel). */
@@ -241,8 +287,7 @@ fun LandscapeCard(
 ) {
     FocusSurface(
         onClick = onClick,
-        onLongClick = onLongClick,
-        modifier = Modifier.width(280.dp).height(158.dp),
+        modifier = Modifier.width(280.dp).height(158.dp).holdToMenu(onLongClick, onClick),
         shape = RoundedCornerShape(16.dp),
     ) {
         AsyncImage(

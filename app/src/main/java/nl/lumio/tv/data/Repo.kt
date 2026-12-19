@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -754,6 +755,39 @@ object Repo {
         }
     }
     private val upgrading = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** Wordt waar zodra alles voor de Startpagina klaar is; pas dan wordt Start getoond. */
+    var startReady by mutableStateOf(false)
+
+    /** Haalt vooraf de gegevens en het eerste achtergrondbeeld van de slide op, zodat Start in één keer compleet verschijnt. */
+    suspend fun prepareStart() {
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                val first = (trendingMovies.take(3).map { true to it.name } + trendingShows.take(3).map { false to it.name })
+                coroutineScope { first.map { (m, n) -> async { runCatching { ensureMeta(m, n) } } }.forEach { it.await() } }
+                val img = first.firstOrNull()?.let { (m, n) -> metas[metaKey(m, n)]?.backdrop }
+                if (img != null) {
+                    val ctx = appContext
+                    coil.Coil.imageLoader(ctx).execute(coil.request.ImageRequest.Builder(ctx).data(img).build())
+                }
+            }
+        } finally {
+            startReady = true
+        }
+        // De rest op de achtergrond voorladen: gegevens en posters van de eerste rijen, zodat ze er al staan als je ze ziet.
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                val items = (trendingMovies.map { true to it.name } + trendingShows.map { false to it.name })
+                val ctx = appContext
+                val loader = coil.Coil.imageLoader(ctx)
+                fun pre(url: String?) { if (url != null) loader.enqueue(coil.request.ImageRequest.Builder(ctx).data(url).build()) }
+                items.forEach { (m, n) -> ensureMeta(m, n); pre(metas[metaKey(m, n)]?.poster) }
+                continueWatching.toList().forEach { pre(it.image) }
+                moviesUnique.take(24).forEach { pre(it.poster) }
+                showsUnique.take(24).forEach { pre(it.cover) }
+            }
+        }
+    }
 
     suspend fun ensureMeta(movie: Boolean, rawName: String) {
         if (tmdbKey.isBlank()) return

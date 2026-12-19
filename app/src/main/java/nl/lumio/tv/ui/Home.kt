@@ -127,10 +127,18 @@ fun HomeScreen() {
                 .focusGroup(),
             contentPadding = PaddingValues(top = 110.dp, bottom = 48.dp),
         ) {
-        item(key = "hero") { HeroSlider() }
+        item(key = "hero") { Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { runCatching { listState.animateScrollToItem(0) } } }) { HeroSlider() } }
         itemsIndexed(visibleRows, key = { _, p -> p.id }) { index, p ->
           // De rij waar je op staat schuift altijd helemaal naar boven in het vak; de rij erboven verdwijnt dan netjes.
-          Box(Modifier.onFocusChanged { if (it.hasFocus) scope.launch { runCatching { listState.animateScrollToItem(if (index == 0) 0 else index + 1) } } }) {
+          Box(Modifier.onFocusChanged {
+              if (it.hasFocus) scope.launch {
+                  // Rijen zonder inhoud (hoogte 0) tellen niet mee: de eerste echte rij hoort bij de bovenkant, met het menu erboven.
+                  var t = index + 1
+                  val sizes = listState.layoutInfo.visibleItemsInfo.associate { v -> v.index to v.size }
+                  while (t - 1 >= 1 && sizes[t - 1] == 0) t--
+                  runCatching { listState.animateScrollToItem(if (t <= 1) 0 else t) }
+              }
+          }) {
             when (p.id) {
                 "continue" -> {
                     if (Repo.continueWatching.isNotEmpty()) {

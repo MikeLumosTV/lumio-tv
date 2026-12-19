@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,6 +63,8 @@ fun LumioApp() {
     LaunchedEffect(Repo.profilePicked, nl.lumio.tv.data.Sync.version) {
         if (Repo.profilePicked) runCatching { nl.lumio.tv.data.Sync.pullAll() }
     }
+    // Noodrem: nooit langer dan 30 seconden op het laadscherm blijven hangen.
+    LaunchedEffect(Unit) { delay(30_000); Repo.startReady = true }
     LaunchedEffect(Unit) {
         Nav.tab = when (Repo.sget("startpage", "start")) {
             "live" -> NavTab.Live
@@ -73,8 +77,9 @@ fun LumioApp() {
             startupDone = true
             if (Repo.source != null) {
                 Repo.load()
+                Repo.prepareStart()
                 if (Repo.error == null) Repo.refreshEpg()
-            }
+            } else Repo.startReady = true
             if (Repo.sbool("auto_update", true)) nl.lumio.tv.data.Updater.check()
         }
         // Automatisch vernieuwen volgens de instelling per playlist (nooit handmatig).
@@ -110,6 +115,11 @@ fun LumioApp() {
         }
         if (!Repo.profilePicked) {
             ProfileScreen()
+            return@Box
+        }
+        // Na het kiezen van een profiel: pas Start tonen als alles geladen is.
+        if (!Repo.startReady) {
+            StartLoading()
             return@Box
         }
         androidx.compose.animation.AnimatedContent(
@@ -362,6 +372,26 @@ internal fun MenuPreview() {
                 if (e.label != null) {
                     Text(e.label, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 8.dp))
                 }
+            }
+        }
+    }
+}
+
+/** Laadscherm tussen het kiezen van een profiel en Start. */
+@Composable
+private fun StartLoading() {
+    val prof = Repo.activeProfile
+    val img = avatarPainter(prof?.avatar)
+    val progress by androidx.compose.animation.core.animateFloatAsState(Repo.syncProgress, androidx.compose.animation.core.tween(350), label = "laden")
+    Box(Modifier.fillMaxSize().background(Color(0xFF585B7C)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (img != null) {
+                androidx.compose.foundation.Image(img, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(150.dp).clip(androidx.compose.foundation.shape.CircleShape))
+            }
+            Text(if (prof != null) "Welkom terug, ${prof.name}" else "Lumio", fontSize = 34.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 22.dp))
+            Text(Repo.syncText ?: "Start wordt voorbereid…", fontSize = 17.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(top = 8.dp))
+            Box(Modifier.padding(top = 26.dp).width(300.dp).height(6.dp).background(Color(0x33FFFFFF), RoundedCornerShape(3.dp))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0.05f, 1f)).background(Color.White, RoundedCornerShape(3.dp)))
             }
         }
     }

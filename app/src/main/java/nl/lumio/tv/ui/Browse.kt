@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Box
+import kotlinx.coroutines.launch
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -39,6 +42,7 @@ fun MoviesScreen() {
     val rows = catPrefs("films", rememberRowDefs("films"))
     val noMissing = hideMissing()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(listState) {
         androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 60 }
             .collect { away -> Nav.barHidden = away }
@@ -46,7 +50,9 @@ fun MoviesScreen() {
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.barHidden = false } }
     LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), state = listState, contentPadding = PaddingValues(top = 156.dp, bottom = 48.dp)) {
         item { GenreFilter(true) }
-        items(rows.filter { it.visible }, key = { it.id }) { p ->
+        androidx.compose.foundation.lazy.itemsIndexed(rows.filter { it.visible }, key = { _, p -> p.id }) { index, p ->
+            // Terug op de eerste rij: helemaal naar boven scrollen, zodat het menu weer verschijnt.
+            Box(Modifier.onFocusChanged { if (it.hasFocus && index == 0) scope.launch { runCatching { listState.animateScrollToItem(0) } } }) {
             when {
                 p.id == "trending" -> if (Repo.trendingMovies.isNotEmpty()) {
                     ContentRow("Trending Films", Repo.trendingMovies.withIndex().toList(), chevron = true, onMore = { Nav.open(Overlay.Collection("Trending Films", Repo.trendingMovies)) }) { (i, m) ->
@@ -77,6 +83,7 @@ fun MoviesScreen() {
                     }
                 }
             }
+            }
         }
         item { ManageButton("films") }
     }
@@ -92,6 +99,7 @@ fun ShowsScreen() {
     val rows = catPrefs("series", rememberRowDefs("series"))
     val noMissing = hideMissing()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(listState) {
         androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 60 }
             .collect { away -> Nav.barHidden = away }
@@ -99,7 +107,9 @@ fun ShowsScreen() {
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.barHidden = false } }
     LazyColumn(Modifier.fillMaxSize().focusRequester(Nav.contentFocus).focusGroup(), state = listState, contentPadding = PaddingValues(top = 156.dp, bottom = 48.dp)) {
         item { GenreFilter(false) }
-        items(rows.filter { it.visible }, key = { it.id }) { p ->
+        androidx.compose.foundation.lazy.itemsIndexed(rows.filter { it.visible }, key = { _, p -> p.id }) { index, p ->
+            // Terug op de eerste rij: helemaal naar boven scrollen, zodat het menu weer verschijnt.
+            Box(Modifier.onFocusChanged { if (it.hasFocus && index == 0) scope.launch { runCatching { listState.animateScrollToItem(0) } } }) {
             when {
                 p.id == "trending" -> if (Repo.trendingShows.isNotEmpty()) {
                     ContentRow("Trending Series", Repo.trendingShows.withIndex().toList(), chevron = true, onMore = { Nav.open(Overlay.Collection("Trending Series", Repo.trendingShows)) }) { (i, s) ->
@@ -129,6 +139,7 @@ fun ShowsScreen() {
                         }
                     }
                 }
+            }
             }
         }
         item { ManageButton("series") }
