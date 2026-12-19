@@ -105,8 +105,7 @@ fun LumioApp() {
     Box(Modifier.fillMaxSize()) {
         // Op Live TV hoort geen filmachtergrond: daar staat een eigen kleurvlak.
         // Eén achtergrondkleur voor alle schermen (blauwpaars, zoals Live in het voorbeeld); alleen de profielkeuze heeft een eigen vlak.
-        val bgBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF585B7C))
-        Box(Modifier.fillMaxSize().background(bgBrush))
+        GlassBackground()
         if (Nav.addingPlaylist) {
             AddPlaylistFlow { Nav.addingPlaylist = false }
             return@Box

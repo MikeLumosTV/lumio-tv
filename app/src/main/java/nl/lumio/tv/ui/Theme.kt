@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -137,5 +139,48 @@ fun LiveBackground(seed: String) {
             radius = size.width * 0.55f,
             center = Offset(size.width * 0.78f, size.height * 0.18f),
         )
+    }
+}
+
+
+/**
+ * Achtergrond van de hele app: zachte kleurvlakken, en op Start, Films en Series daarbovenop een sterk vervaagd beeld
+ * van de titel die je selecteert. Het beeld wisselt zacht mee. Voor het vervagen wordt het plaatje heel klein geladen en
+ * uitgerekt, dat werkt op elke tv, ook zonder schermvervaging van Android.
+ */
+@Composable
+fun GlassBackground() {
+    val ctx = LocalContext.current
+    val onMedia = Nav.tab == NavTab.Start || Nav.tab == NavTab.Films || Nav.tab == NavTab.Series
+    val sp = Nav.spotlight ?: Repo.trendingMovies.firstOrNull()?.let { Spot(true, it.name, it.poster) }
+    val meta = if (sp != null) rememberMeta(sp.movie, sp.name) else null
+    val wanted = if (onMedia) (meta?.backdrop ?: sp?.fallback) else null
+    // Even wachten, zodat snel door een rij lopen niet elke poster een eigen overgang geeft.
+    var shown by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(wanted) {
+        if (wanted != null) kotlinx.coroutines.delay(250)
+        shown = wanted
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xFF4A4E70))) {
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                drawRect(Brush.radialGradient(listOf(Color(0xBF966EC8), Color.Transparent), center = Offset(size.width * 0.1f, size.height * 0.12f), radius = size.width * 0.5f))
+                drawRect(Brush.radialGradient(listOf(Color(0xA65A96E6), Color.Transparent), center = Offset(size.width * 0.9f, size.height * 0.18f), radius = size.width * 0.45f))
+                drawRect(Brush.radialGradient(listOf(Color(0x8CF0966E), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 1.0f), radius = size.width * 0.55f))
+            },
+        )
+        Crossfade(targetState = shown, animationSpec = tween(800), label = "achtergrondbeeld") { u ->
+            if (u != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(ctx).data(u).size(96, 54).build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                    modifier = Modifier.fillMaxSize().blur(40.dp),
+                )
+            }
+        }
+        // Donkere sluier, zodat tekst en glas leesbaar blijven op lichte beelden.
+        Box(Modifier.fillMaxSize().background(Color(0x66282C48)))
     }
 }

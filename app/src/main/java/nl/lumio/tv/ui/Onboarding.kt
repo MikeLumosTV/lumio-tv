@@ -378,8 +378,8 @@ fun ProfileScreen() {
                     .padding(start = (64 + idx * 124).dp, bottom = 196.dp)
                     .width(320.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xFF3C4064))
-                    .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(20.dp))
+                    .background(Color(0xD9303456))
+                    .border(1.dp, Color(0x47FFFFFF), RoundedCornerShape(20.dp))
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {

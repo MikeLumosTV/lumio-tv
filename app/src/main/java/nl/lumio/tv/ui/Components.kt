@@ -73,7 +73,7 @@ fun FocusSurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(12.dp),
-    container: Color = Color(0x22FFFFFF),
+    container: Color = Color(0x1FFFFFFF),
     focusedContainer: Color = Color(0x44FFFFFF),
     focusedScale: Float = 1.06f,
     showBorder: Boolean = true,
@@ -94,6 +94,8 @@ fun FocusSurface(
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = focusedScale),
         border = ClickableSurfaceDefaults.border(
+            // Glas: een doorzichtig vlak krijgt een dunne lichte rand, ook als het niet geselecteerd is.
+            border = if (container.alpha in 0.02f..0.9f) Border(BorderStroke(1.dp, Color(0x38FFFFFF)), shape = shape) else Border.None,
             focusedBorder = if (showBorder) Border(BorderStroke(3.dp, Color.White), shape = shape) else Border.None,
         ),
         content = content,
