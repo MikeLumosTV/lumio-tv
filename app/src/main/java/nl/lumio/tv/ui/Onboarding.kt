@@ -496,16 +496,19 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
             androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 120f),
             label = "avatarpop",
         )
-        Column(Modifier.fillMaxSize().padding(top = 28.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(if (profile == null) "Nieuw profiel" else "Profiel bewerken", fontSize = 34.sp, fontWeight = FontWeight.Medium)
-            Box(Modifier.padding(top = 16.dp).graphicsLayer { scaleX = pop; scaleY = pop; alpha = pop.coerceIn(0f, 1f) }) {
-                ProfileAvatar(preview, 176.dp, Modifier.shadow(24.dp, CircleShape))
+        // Direct een invoerveld met focus, zodat je meteen kunt typen (indrukken opent het toetsenbord).
+        val nameFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); runCatching { nameFocus.requestFocus() } }
+        Column(Modifier.fillMaxSize().padding(top = 20.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(if (profile == null) "Nieuw profiel" else "Profiel bewerken", fontSize = 32.sp, fontWeight = FontWeight.Medium)
+            Box(Modifier.padding(top = 10.dp).graphicsLayer { scaleX = pop; scaleY = pop; alpha = pop.coerceIn(0f, 1f) }) {
+                ProfileAvatar(preview, 150.dp, Modifier.shadow(24.dp, CircleShape))
             }
-            Box(Modifier.padding(top = 20.dp).width(420.dp)) {
-                PillField("", "Typ een naam, bijv. Lisa", name) { name = it.take(20); missing = false }
+            Box(Modifier.padding(top = 14.dp).width(420.dp)) {
+                PillField("", "Typ een naam, bijv. Lisa", name, fieldFocus = nameFocus) { name = it.take(20); missing = false }
             }
             if (missing) Text("Geef het profiel eerst een naam.", fontSize = 16.sp, color = Color(0xFFFF8A80), modifier = Modifier.padding(top = 4.dp))
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Ik", "Partner", "Kinderen", "Gast", "Oma", "Opa").forEach { n ->
                     FocusSurface(
                         onClick = { name = n; missing = false },
@@ -521,15 +524,15 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
                 }
             }
             androidx.compose.foundation.lazy.LazyRow(
-                modifier = Modifier.padding(top = 14.dp).widthIn(max = 940.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(top = 8.dp).widthIn(max = 940.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
             ) {
                 items(AvatarGroups.first().second) { a ->
                     val on = a == avatar
                     FocusSurface(
                         onClick = { avatar = a },
-                        modifier = Modifier.size(68.dp),
+                        modifier = Modifier.size(60.dp),
                         shape = CircleShape,
                         container = Color.Transparent,
                         focusedContainer = Color.Transparent,
@@ -544,7 +547,7 @@ private fun ProfileEditor(profile: Profile?, onClose: () -> Unit) {
                 item {
                     FocusSurface(
                         onClick = { picker = true },
-                        modifier = Modifier.size(68.dp),
+                        modifier = Modifier.size(60.dp),
                         shape = CircleShape,
                         container = Color(0x33FFFFFF),
                         focusedContainer = Color(0x66FFFFFF),

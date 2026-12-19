@@ -87,6 +87,7 @@ object Nav {
 suspend fun androidx.compose.foundation.lazy.LazyListState.trackMenuBar(topThreshold: Int, onTop: (Boolean) -> Unit = {}) {
     var last = 0
     var first = true
+    val opened = android.os.SystemClock.uptimeMillis()
     // Bij het openen van een scherm (ook na terugkomen uit een film- of seriepagina) is het menu altijd zichtbaar.
     Nav.barHidden = false
     androidx.compose.runtime.snapshotFlow { Triple(firstVisibleItemIndex, firstVisibleItemScrollOffset, lastScrolledBackward) }.collect { (i, o, backward) ->
@@ -95,6 +96,11 @@ suspend fun androidx.compose.foundation.lazy.LazyListState.trackMenuBar(topThres
         onTop(top)
         if (first) {
             first = false
+            last = pos
+        } else if (android.os.SystemClock.uptimeMillis() - opened < 1200) {
+            // Net geopend (bijvoorbeeld via het menu naar Start): de eerste focus mag de lijst iets laten schuiven,
+            // maar dat is geen reden om het menu weg te halen.
+            Nav.barHidden = false
             last = pos
         } else if (top || backward) {
             // Bovenaan, of de laatste echte scrollbeweging ging omhoog: menu zichtbaar. Veranderingen door nieuwe plaatjes of

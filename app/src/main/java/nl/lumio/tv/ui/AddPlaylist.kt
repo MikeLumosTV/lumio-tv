@@ -216,7 +216,7 @@ private fun AddPlaylistForm(type: String, onClose: () -> Unit) {
 
 /** Afgerond invoerveld met het label erboven. */
 @Composable
-internal fun PillField(label: String, hint: String, value: String, password: Boolean = false, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+internal fun PillField(label: String, hint: String, value: String, password: Boolean = false, modifier: Modifier = Modifier, fieldFocus: androidx.compose.ui.focus.FocusRequester? = null, onChange: (String) -> Unit) {
     Column(modifier) {
         if (label.isNotEmpty()) Text(label, fontSize = 17.sp, color = Color(0xFFD6DBDD), modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 6.dp))
         androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
@@ -234,7 +234,7 @@ internal fun PillField(label: String, hint: String, value: String, password: Boo
                     unfocusedIndicatorColor = Color.Transparent,
                     cursorColor = Color.White,
                 ),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().then(if (fieldFocus != null) Modifier.focusRequester(fieldFocus) else Modifier),
             )
         }
     }

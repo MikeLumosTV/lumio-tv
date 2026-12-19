@@ -304,7 +304,7 @@ fun MovieDetailScreen(movie: Movie) {
         val last = versions.firstOrNull { v -> resume?.key == "movie:${v.id}" }
         when {
             last != null && start > 0 && Repo.sbool("src_resume", true) -> playVersion(last, start)
-            versions.size <= 1 || Repo.sget("src_mode", "manual") == "first" -> playVersion(versions.firstOrNull() ?: movie, if (last == versions.firstOrNull()) start else 0L)
+            Repo.sget("src_mode", "manual") == "first" || versions.isEmpty() -> playVersion(versions.firstOrNull() ?: movie, if (last == versions.firstOrNull()) start else 0L)
             else -> picker = true
         }
     }
@@ -361,7 +361,7 @@ fun MovieDetailScreen(movie: Movie) {
                             } else {
                                 val seenMovie = meta?.tmdbId?.let { Repo.isWatchedMovie(it) } == true
                                 // Op automatisch: Afspelen ingedrukt houden geeft een menu om toch zelf een bron te kiezen.
-                                val longPlay: (() -> Unit)? = if (versions.size > 1 && Repo.sget("src_mode", "manual") == "first") ({ srcMenu = true }) else null
+                                val longPlay: (() -> Unit)? = if (versions.isNotEmpty() && Repo.sget("src_mode", "manual") == "first") ({ srcMenu = true }) else null
                                 PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else if (seenMovie) "Opnieuw afspelen" else "Afspelen", onLong = longPlay) {
                                     playMovie(resume?.positionMs ?: 0L)
                                 }
@@ -579,7 +579,7 @@ fun ShowDetailScreen(show: Show) {
     fun playEpisode(ep: Episode, start: Long = 0L) {
         when {
             start > 0 && Repo.sbool("src_resume", true) -> open(ep, start)
-            versions.size <= 1 || Repo.sget("src_mode", "manual") == "first" -> playIn(versions.firstOrNull() ?: show, ep, start)
+            Repo.sget("src_mode", "manual") == "first" || versions.isEmpty() -> playIn(versions.firstOrNull() ?: show, ep, start)
             else -> pending = ep to start
         }
     }
@@ -618,7 +618,7 @@ fun ShowDetailScreen(show: Show) {
                         val resumeEp = resume?.let { r -> eps?.firstOrNull { "ep:${it.id}" == r.key } }
                         Row(Modifier.padding(top = 29.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                             val target = resumeEp ?: firstEp
-                            val longPlay: (() -> Unit)? = if (versions.size > 1 && target != null && Repo.sget("src_mode", "manual") == "first") ({ menuTarget = target to (if (resumeEp != null) resume?.positionMs ?: 0L else 0L) }) else null
+                            val longPlay: (() -> Unit)? = if (versions.isNotEmpty() && target != null && Repo.sget("src_mode", "manual") == "first") ({ menuTarget = target to (if (resumeEp != null) resume?.positionMs ?: 0L else 0L) }) else null
                             if (resume != null && resumeEp != null) {
                                 PlayButton(Modifier.focusRequester(focus), label = "Hervat ${resume.subtitle}", onLong = longPlay) { playEpisode(resumeEp, resume.positionMs) }
                             } else if (firstEp != null) {

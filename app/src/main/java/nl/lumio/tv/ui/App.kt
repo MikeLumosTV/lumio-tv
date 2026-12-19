@@ -37,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import kotlinx.coroutines.launch
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,11 +58,18 @@ import java.util.Date
 import java.util.Locale
 
 private var startupDone = false
+private var introShown = false
 
 @Composable
 fun LumioApp() {
     val top = Nav.stack.lastOrNull()
     BackHandler(enabled = top != null) { Nav.back() }
+    var intro by remember { mutableStateOf(!introShown) }
+    var confirmExit by remember { mutableStateOf(false) }
+    // Terug op een hoofdpagina gaat eerst naar Start; pas daar vraagt de app of je wilt afsluiten.
+    BackHandler(enabled = top == null && Repo.profilePicked && !intro && !confirmExit && !Nav.addingPlaylist) {
+        if (Nav.tab == NavTab.Start) confirmExit = true else { Nav.settingsPage = null; Nav.tab = NavTab.Start }
+    }
     LaunchedEffect(Repo.profilePicked, nl.lumio.tv.data.Sync.version) {
         if (Repo.profilePicked) runCatching { nl.lumio.tv.data.Sync.pullAll() }
     }
@@ -107,6 +116,11 @@ fun LumioApp() {
         // Op Live TV hoort geen filmachtergrond: daar staat een eigen kleurvlak.
         // Eén achtergrondkleur voor alle schermen (blauwpaars, zoals Live in het voorbeeld); alleen de profielkeuze heeft een eigen vlak.
         GlassBackground()
+        if (intro) {
+            // Opstartscherm; bij automatisch inloggen blijft het staan tot Start klaar is.
+            LumioIntro(ready = !Repo.profilePicked || Repo.startReady) { introShown = true; intro = false }
+            return@Box
+        }
         if (Nav.addingPlaylist) {
             AddPlaylistFlow { Nav.addingPlaylist = false }
             return@Box
@@ -115,16 +129,27 @@ fun LumioApp() {
             WelcomeScreen()
             return@Box
         }
-        if (!Repo.profilePicked) {
-            ProfileScreen()
-            return@Box
-        }
         // Na het kiezen van een profiel: pas Start tonen als alles geladen is.
         // Geen laadscherm: alles wordt al tijdens de profielkeuze voorgeladen. Is dat nog niet klaar, dan blijft hooguit
         // heel even de effen achtergrond staan (maximaal 3 seconden) en verschijnt Start daarna alsnog.
-        if (!Repo.startReady) {
-            return@Box
-        }
+        val stage = if (!Repo.profilePicked) 0 else if (!Repo.startReady) 1 else 2
+        androidx.compose.animation.AnimatedContent(
+            targetState = stage,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val fade = androidx.compose.animation.core.tween<Float>(520, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                if (targetState > initialState) {
+                    // Profiel gekozen: het profielscherm vervaagt en zweeft iets naar je toe, Start komt zacht binnen.
+                    (androidx.compose.animation.fadeIn(fade, 0f) + androidx.compose.animation.scaleIn(fade, initialScale = 0.94f))
+                        .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(320)) + androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(420), targetScale = 1.08f))
+                } else {
+                    (androidx.compose.animation.fadeIn(fade, 0f) + androidx.compose.animation.scaleIn(fade, initialScale = 1.06f))
+                        .togetherWith(androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(320)) + androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(420), targetScale = 0.94f))
+                }
+            },
+            label = "profielnaarstart",
+        ) { st ->
+        if (st == 0) { ProfileScreen() } else if (st == 1) { Box(Modifier.fillMaxSize()) } else {
         androidx.compose.animation.AnimatedContent(
             targetState = top,
             modifier = Modifier.fillMaxSize(),
@@ -177,6 +202,16 @@ fun LumioApp() {
                         }
                     }
                 }
+            }
+        }
+        }
+        }
+        if (confirmExit) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            ExitDialog(onStay = { confirmExit = false }) {
+                var c: android.content.Context? = ctx
+                while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+                (c as? android.app.Activity)?.finishAffinity()
             }
         }
         if (top !is Overlay.Player) UpdateDialog()
@@ -319,6 +354,8 @@ fun TopBar(searchActive: Boolean, modifier: Modifier = Modifier) {
                             if (Nav.stack.lastOrNull() !is Overlay.Search) Nav.open(Overlay.Search)
                         } else {
                             Nav.stack.clear()
+                            // Het instellingenmenu opent altijd op de hoofdpagina.
+                            if (e.tab == NavTab.Settings) Nav.settingsPage = null
                             Nav.tab = e.tab
                         }
                     },
@@ -383,4 +420,77 @@ internal fun MenuPreview() {
             }
         }
     }
+}
+
+
+/** Opstartscherm: het Lumio-woord komt zacht binnen met een dun laadlijntje; de achtergrond volgt het thema. */
+@Composable
+private fun LumioIntro(ready: Boolean, onDone: () -> Unit) {
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    val line = remember { androidx.compose.animation.core.Animatable(0f) }
+    val out = remember { androidx.compose.animation.core.Animatable(1f) }
+    var minDone by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        launch { enter.animateTo(1f, androidx.compose.animation.core.tween(800, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+        launch { line.animateTo(1f, androidx.compose.animation.core.tween(1700, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) }
+        delay(2300)
+        minDone = true
+    }
+    LaunchedEffect(minDone, ready) {
+        if (minDone && ready) {
+            out.animateTo(0f, androidx.compose.animation.core.tween(450))
+            onDone()
+        }
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.graphicsLayer {
+                alpha = enter.value * out.value
+                val s = 0.92f + 0.08f * enter.value
+                scaleX = s
+                scaleY = s
+            },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Lumio", fontSize = 96.sp, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp)
+            Box(Modifier.padding(top = 26.dp).width(140.dp).height(4.dp).background(Color(0x4DFFFFFF), RoundedCornerShape(2.dp))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(line.value).background(Color.White, RoundedCornerShape(2.dp)))
+            }
+        }
+    }
+}
+
+/** Afsluitmelding: scherm gedimd, groot logo en twee knoppen. Blijven heeft de focus, zodat je niet per ongeluk afsluit. */
+@Composable
+private fun ExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
+    val stay = remember { androidx.compose.ui.focus.FocusRequester() }
+    BackHandler { onStay() }
+    Box(Modifier.fillMaxSize().background(Color(0x99141628)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Lumio", fontSize = 72.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.5).sp)
+            Text("Tot de volgende keer!", fontSize = 22.sp, color = Color(0xFFD4D8E6), modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.padding(top = 36.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                FocusSurface(
+                    onClick = onExit,
+                    shape = RoundedCornerShape(26.dp),
+                    container = Color(0x33FFFFFF),
+                    focusedContainer = Color.White,
+                    focusedContent = Color(0xFF2B2F4A),
+                    focusedScale = 1.06f,
+                    showBorder = false,
+                ) { Text("Afsluiten", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 34.dp, vertical = 12.dp)) }
+                FocusSurface(
+                    onClick = onStay,
+                    modifier = Modifier.focusRequester(stay),
+                    shape = RoundedCornerShape(26.dp),
+                    container = Color(0x33FFFFFF),
+                    focusedContainer = Color.White,
+                    focusedContent = Color(0xFF2B2F4A),
+                    focusedScale = 1.06f,
+                    showBorder = false,
+                ) { Text("Blijven", fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 34.dp, vertical = 12.dp)) }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { stay.requestFocus() } }
 }

@@ -88,7 +88,7 @@ private fun rememberSlides(): List<Slide> {
 }
 
 /** Hoogte van de slide, gemeten vanaf de bovenkant van het scherm. Het achterliggende deel loopt tot achter het menu. */
-private val HeroHeight = 480.dp
+private val HeroHeight = 500.dp
 private val TopPad = 110.dp
 
 @Composable
@@ -171,12 +171,13 @@ private fun SlideContent(sl: Slide, pos: Int, total: Int, onPrev: () -> Unit, on
             // Boven iets donkerder voor menu en datum.
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x8C282C48), 0.18f to Color.Transparent)))
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 72.dp, bottom = 62.dp).width(560.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 72.dp, bottom = 36.dp).width(560.dp)) {
             Text("AANBEVOLEN VOOR JOU", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE8C97A), letterSpacing = 2.sp)
-            Text(title, fontSize = 48.sp, lineHeight = 54.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+            var titleLines by remember(title) { mutableIntStateOf(1) }
+            Text(title, fontSize = 42.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = { titleLines = it.lineCount }, modifier = Modifier.padding(top = 8.dp))
             if (line.isNotEmpty()) Text(line, fontSize = 16.sp, color = Color(0xFFE0E3EE), modifier = Modifier.padding(top = 8.dp))
             if (overview.isNotEmpty()) {
-                Text(overview, fontSize = 17.sp, lineHeight = 24.sp, color = Color(0xFFD4D8E6), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
+                Text(overview, fontSize = 17.sp, lineHeight = 24.sp, color = Color(0xFFD4D8E6), maxLines = if (titleLines > 1) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
             }
         
             Row(
@@ -221,7 +222,7 @@ private fun SlideContent(sl: Slide, pos: Int, total: Int, onPrev: () -> Unit, on
                 }
             }
         }
-        Row(Modifier.align(Alignment.TopEnd).padding(end = 72.dp, top = 392.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.TopEnd).padding(end = 72.dp, top = 440.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             for (i in 0 until total) {
                 Box(
                     Modifier
