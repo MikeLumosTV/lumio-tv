@@ -206,9 +206,9 @@ private val START = NavEntry(NavTab.Start, Icons.Outlined.Home, "Start")
 private val SEARCH = NavEntry(null, Icons.Outlined.Search, null)
 private val SETTINGS = NavEntry(NavTab.Settings, NutIcon, null)
 private val OPTIONAL = mapOf(
-    "live" to NavEntry(NavTab.Live, Icons.Outlined.Tv, "Live TV"),
-    "series" to NavEntry(NavTab.Series, Icons.Outlined.VideoLibrary, "Series"),
     "films" to NavEntry(NavTab.Films, Icons.Outlined.Movie, "Films"),
+    "series" to NavEntry(NavTab.Series, Icons.Outlined.VideoLibrary, "Series"),
+    "live" to NavEntry(NavTab.Live, Icons.Outlined.Tv, "Live TV"),
 )
 
 /** Start, zoeken en instellingen staan altijd in het menu; de rest bepaalt de gebruiker. */

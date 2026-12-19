@@ -173,10 +173,10 @@ internal val PlayOutlineIcon: androidx.compose.ui.graphics.vector.ImageVector = 
 }.build()
 
 @Composable
-private fun PlayButton(modifier: Modifier = Modifier, label: String, progress: Float? = null, fillWidth: Boolean = false, showIcon: Boolean = true, onClick: () -> Unit) {
+private fun PlayButton(modifier: Modifier = Modifier, label: String, progress: Float? = null, fillWidth: Boolean = false, showIcon: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     FocusSurface(
         onClick = onClick,
-        modifier = modifier.height(43.dp),
+        modifier = modifier.height(43.dp).holdToMenu(onLong, onClick),
         shape = RoundedCornerShape(22.dp),
         container = Color.White,
         focusedContainer = Color.White,
@@ -296,6 +296,7 @@ fun MovieDetailScreen(movie: Movie) {
     val versions = remember(movie.id, Repo.catalog, Repo.sget("src_sort", "server")) { Sources.sort(Sources.movieVersions(movie)) { it.name } }
     val resume = versions.firstNotNullOfOrNull { v -> Repo.continueWatching.firstOrNull { it.key == "movie:${v.id}" } }
     var picker by remember { mutableStateOf(false) }
+    var srcMenu by remember { mutableStateOf(false) }
     fun playVersion(v: Movie, start: Long) = Nav.open(
         Overlay.Player(PlayItem("movie:${v.id}", title, "", v.url, meta?.poster ?: v.poster, false, start, meta?.tmdbId)),
     )
@@ -359,7 +360,9 @@ fun MovieDetailScreen(movie: Movie) {
                                 Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
                             } else {
                                 val seenMovie = meta?.tmdbId?.let { Repo.isWatchedMovie(it) } == true
-                                PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else if (seenMovie) "Opnieuw afspelen" else "Afspelen") {
+                                // Op automatisch: Afspelen ingedrukt houden geeft een menu om toch zelf een bron te kiezen.
+                                val longPlay: (() -> Unit)? = if (versions.size > 1 && Repo.sget("src_mode", "manual") == "first") ({ srcMenu = true }) else null
+                                PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else if (seenMovie) "Opnieuw afspelen" else "Afspelen", onLong = longPlay) {
                                     playMovie(resume?.positionMs ?: 0L)
                                 }
                             }
@@ -412,8 +415,9 @@ fun MovieDetailScreen(movie: Movie) {
                 picker = false
                 val v = versions[idx]
                 playVersion(v, if (resume?.key == "movie:${v.id}") resume.positionMs else 0L)
-            }) { picker = false }
+            }, { picker = false }, meta?.poster ?: movie.poster)
         }
+        if (srcMenu) SourceMenu({ srcMenu = false }) { srcMenu = false; picker = true }
         if (showMore) OverviewDialog(title, overview) { showMore = false }
     }
 }
@@ -549,6 +553,7 @@ fun ShowDetailScreen(show: Show) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val versions = remember(show.id, Repo.catalog, Repo.sget("src_sort", "server")) { Sources.sort(Sources.showVersions(show)) { it.name } }
     var pending by remember { mutableStateOf<Pair<Episode, Long>?>(null) }
+    var menuTarget by remember { mutableStateOf<Pair<Episode, Long>?>(null) }
 
     fun open(ep: Episode, start: Long) {
         Nav.open(
@@ -612,10 +617,12 @@ fun ShowDetailScreen(show: Show) {
                         val firstEp = eps?.firstOrNull()
                         val resumeEp = resume?.let { r -> eps?.firstOrNull { "ep:${it.id}" == r.key } }
                         Row(Modifier.padding(top = 29.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val target = resumeEp ?: firstEp
+                            val longPlay: (() -> Unit)? = if (versions.size > 1 && target != null && Repo.sget("src_mode", "manual") == "first") ({ menuTarget = target to (if (resumeEp != null) resume?.positionMs ?: 0L else 0L) }) else null
                             if (resume != null && resumeEp != null) {
-                                PlayButton(Modifier.focusRequester(focus), label = "Hervat ${resume.subtitle}") { playEpisode(resumeEp, resume.positionMs) }
+                                PlayButton(Modifier.focusRequester(focus), label = "Hervat ${resume.subtitle}", onLong = longPlay) { playEpisode(resumeEp, resume.positionMs) }
                             } else if (firstEp != null) {
-                                PlayButton(Modifier.focusRequester(focus), label = (if (Repo.showWatched(meta)) "Opnieuw afspelen" else "Afspelen") + " S${firstEp.season} · E${firstEp.number}") { playEpisode(firstEp) }
+                                PlayButton(Modifier.focusRequester(focus), label = (if (Repo.showWatched(meta)) "Opnieuw afspelen" else "Afspelen") + " S${firstEp.season} · E${firstEp.number}", onLong = longPlay) { playEpisode(firstEp) }
                             } else if (show.id.startsWith("tmdb:")) {
                                 Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
                             }
@@ -696,8 +703,9 @@ fun ShowDetailScreen(show: Show) {
             SourcePicker(title, meta?.logo, versions.map { Sources.choice(it.name, null, it.id) }, { idx ->
                 pending = null
                 playIn(versions[idx], ep, start)
-            }) { pending = null }
+            }, { pending = null }, meta?.poster ?: show.cover)
         }
+        menuTarget?.let { mt -> SourceMenu({ menuTarget = null }) { menuTarget = null; pending = mt } }
         if (showMore) OverviewDialog(title, overview) { showMore = false }
     }
 }

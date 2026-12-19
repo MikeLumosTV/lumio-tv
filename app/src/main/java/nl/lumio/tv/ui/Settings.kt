@@ -349,7 +349,7 @@ private fun PlayerSettingsPage(back: () -> Unit) {
                 sPick("Films en series", "player_vod", "internal", PlayerChoices),
             ), footer = "Ingebouwd werkt het best: alleen daarmee worden Verder kijken, kijkstatus en de opties hieronder gebruikt. VLC of een andere speler moet op je TV geïnstalleerd zijn."),
             SSection("BRONNEN", listOf(
-                sPick("Bronkeuze", "src_mode", "manual", listOf("manual" to "Handmatig", "first" to "Eerste bron afspelen")),
+                sPick("Bronkeuze", "src_mode", "manual", listOf("manual" to "Handmatig", "first" to "Automatisch")),
                 sPick("Versies sorteren op", "src_sort", "server", listOf("server" to "Servervolgorde", "quality" to "Kwaliteit")),
                 sToggle("Hervatten met laatste bron", "src_resume", true),
                 sToggle("Verder kijken direct afspelen", "src_continue", true),

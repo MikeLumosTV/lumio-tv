@@ -3,6 +3,9 @@ package nl.lumio.tv.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,70 +117,62 @@ object Sources {
     fun showCategory(s: Show) = Repo.catName(Repo.catalog.showCategories.firstOrNull { it.id == s.categoryId }?.name)
 }
 
-/** Lijst met bronnen in een grote kaart: titel, containertype en badges voor kwaliteit, geluid en taal. */
+/** Bronnenscherm: links de poster, rechts alle versies met badges voor kwaliteit, beeld, geluid en taal. */
 @Composable
-fun SourcePicker(title: String, logo: String?, choices: List<SourceChoice>, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    var all by remember { mutableStateOf(true) }
-    val shown = if (all) choices.size else 3
+fun SourcePicker(title: String, logo: String?, choices: List<SourceChoice>, onPick: (Int) -> Unit, onDismiss: () -> Unit, poster: String? = null) {
     val fr = remember { FocusRequester() }
     androidx.activity.compose.BackHandler { onDismiss() }
-    Box(Modifier.fillMaxSize().background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier
-                .width(520.dp)
-                .heightIn(max = 400.dp)
-                .background(Color(0xF21F2123), RoundedCornerShape(22.dp))
-                .padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("Kies bron", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
-            if (logo != null) {
-                coil.compose.AsyncImage(
-                    model = logo,
-                    contentDescription = title,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    modifier = Modifier.width(220.dp).height(52.dp).padding(bottom = 8.dp),
-                )
-            } else {
-                Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(bottom = 8.dp))
-            }
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                choices.take(shown).forEachIndexed { i, c ->
-                    FocusSurface(
-                        onClick = { onPick(i) },
-                        modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(fr) else Modifier),
-                        shape = RoundedCornerShape(14.dp),
-                        container = Color(0x14FFFFFF),
-                        focusedContainer = Color.White,
-                        focusedContent = Color.Black,
-                        focusedScale = 1.01f,
-                        showBorder = false,
-                    ) {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 9.dp)) {
-                            Text(c.playlist, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                            Text(c.name, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = LocalContentColor.current.copy(alpha = 0.7f))
-                            if (c.container != null) Text(c.container, fontSize = 12.sp, color = LocalContentColor.current.copy(alpha = 0.5f))
-                            Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                c.badges.forEach { Badge(it) }
-                                if (c.codec != null) Text(c.codec, fontSize = 13.sp, color = LocalContentColor.current.copy(alpha = 0.8f))
+    Box(Modifier.fillMaxSize().background(Color(0xFA585B7C))) {
+        Column(Modifier.fillMaxSize().padding(start = 80.dp, end = 80.dp, top = 48.dp, bottom = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Kies een bron", fontSize = 36.sp, fontWeight = FontWeight.Medium)
+            Text(
+                title + "  ·  " + (if (choices.size == 1) "1 bron" else "${choices.size} bronnen"),
+                fontSize = 18.sp,
+                color = Color(0xFFD4D8E6),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp, bottom = 24.dp),
+            )
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(56.dp)) {
+                Box(Modifier.width(250.dp).align(Alignment.CenterVertically)) {
+                    if (poster != null) {
+                        coil.compose.AsyncImage(
+                            model = poster,
+                            contentDescription = title,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(16.dp)),
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    choices.forEachIndexed { i, c ->
+                        FocusSurface(
+                            onClick = { onPick(i) },
+                            modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(fr) else Modifier),
+                            shape = RoundedCornerShape(18.dp),
+                            container = Color(0x29FFFFFF),
+                            focusedContainer = Color.White,
+                            focusedContent = Color(0xFF2B2F4A),
+                            focusedScale = 1.02f,
+                            showBorder = true,
+                        ) {
+                            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(c.playlist, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
+                                    val extra = listOfNotNull(c.codec, c.container).joinToString(" · ")
+                                    if (extra.isNotEmpty()) Text(extra, fontSize = 15.sp, color = LocalContentColor.current.copy(alpha = 0.7f))
+                                }
+                                Text(c.name, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = LocalContentColor.current.copy(alpha = 0.65f), modifier = Modifier.padding(top = 1.dp))
+                                if (c.badges.isNotEmpty()) {
+                                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        c.badges.forEach { Badge(it) }
+                                    }
+                                }
                             }
                         }
                     }
-                    Box(Modifier.height(6.dp))
                 }
-                if (!all) {
-                    FocusSurface(
-                        onClick = { all = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        container = Color(0x14FFFFFF),
-                        focusedContainer = Color.White,
-                        focusedContent = Color.Black,
-                        focusedScale = 1.01f,
-                        showBorder = false,
-                    ) {
-                        Text("Alle ${choices.size} versies tonen", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp))
-                    }
                 }
             }
         }
@@ -185,12 +180,61 @@ fun SourcePicker(title: String, logo: String?, choices: List<SourceChoice>, onPi
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
 }
 
-/** Kleine omrande label, zoals 4K, HDR of Dolby Atmos. */
+private val QualityBadges = setOf("4K", "1080p", "720p", "SD")
+
+/** Symbool (kort, in het vakje) per badge; de tweede waarde is de uitleg, nu niet getoond. */
+private fun badgeLook(b: String): Pair<String, String> = when (b) {
+    "4K" -> "4K" to "Ultra HD"
+    "1080p" -> "HD" to "1080p"
+    "720p" -> "HD" to "720p"
+    "SD" -> "SD" to "SD"
+    "Dolby Vision" -> "DV" to "Dolby Vision"
+    "HDR10+" -> "HDR+" to "HDR10+"
+    "HDR" -> "HDR" to "HDR"
+    "SDR" -> "SDR" to "SDR"
+    "Dolby Atmos" -> "ATMOS" to "Dolby Atmos"
+    "Dolby Digital+ 5.1" -> "DD+" to "Digital+ 5.1"
+    "Dolby Digital 5.1" -> "DD" to "Digital 5.1"
+    "DTS-HD" -> "DTS-HD" to "DTS-HD"
+    "DTS" -> "DTS" to "DTS"
+    "AAC" -> "AAC" to "AAC"
+    "TrueHD" -> "THD" to "TrueHD"
+    "Multi" -> "MULTI" to "Meertalig"
+    "NL" -> "NL" to "Nederlands"
+    "EN" -> "EN" to "Engels"
+    else -> b.take(5).uppercase() to b
+}
+
+/** Vakje met een kort symbool, zoals 4K, DV, ATMOS of NL. Alleen het icoon, geen tekst, geen emoji. */
 @Composable
 private fun Badge(text: String) {
+    val (glyph, _) = badgeLook(text)
+    val quality = text in QualityBadges
+    val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier
-            .border(1.dp, LocalContentColor.current.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-    ) { Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+            .then(if (quality) Modifier.background(LocalContentColor.current.copy(alpha = 0.22f), shape) else Modifier.border(1.5.dp, LocalContentColor.current.copy(alpha = 0.6f), shape))
+            .padding(horizontal = 11.dp, vertical = 4.dp),
+    ) { Text(glyph, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp) }
+}
+
+/** Klein menu bij Afspelen ingedrukt houden (bronkeuze op automatisch): alleen "Handmatig bron selecteren". */
+@Composable
+fun SourceMenu(onDismiss: () -> Unit, onManual: () -> Unit) {
+    val fr = remember { FocusRequester() }
+    androidx.activity.compose.BackHandler { onDismiss() }
+    Box(Modifier.fillMaxSize().background(Color(0x66000000)), contentAlignment = Alignment.CenterStart) {
+        Column(
+            Modifier
+                .padding(start = 72.dp)
+                .width(340.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xD9303456))
+                .border(1.dp, Color(0x47FFFFFF), RoundedCornerShape(20.dp))
+                .padding(10.dp),
+        ) {
+            MenuAction("Handmatig bron selecteren", null, modifier = Modifier.focusRequester(fr)) { onManual() }
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
 }

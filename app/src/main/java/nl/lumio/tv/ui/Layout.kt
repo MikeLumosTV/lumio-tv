@@ -54,9 +54,9 @@ fun rowDefs(screen: String): List<RowDef> = when (screen) {
     ) + nl.lumio.tv.data.Collections.movies.filter { it.id in Repo.movieCols }.map { RowDef("mcol:${it.id}", homeLabel(true, it.id)) } +
         nl.lumio.tv.data.Collections.shows.filter { it.id in Repo.showCols }.map { RowDef("scol:${it.id}", homeLabel(false, it.id)) }
     "menu" -> listOf(
-        RowDef("live", "Live TV"),
-        RowDef("series", "Series"),
         RowDef("films", "Films"),
+        RowDef("series", "Series"),
+        RowDef("live", "Live TV"),
     )
     "live" -> {
         val c = Repo.catalog
