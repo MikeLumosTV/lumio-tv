@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.animation.slideOutHorizontally
@@ -745,7 +747,7 @@ private fun GlassLoader(modifier: Modifier = Modifier) {
             // Zachte glans achter de boog
             drawCircle(Color(0x14FFFFFF), radius = size.minDimension / 2 * pulse)
             drawCircle(Color(0x26FFFFFF), radius = size.minDimension / 2 - w / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
-            androidx.compose.ui.graphics.drawscope.rotate(angle) {
+            rotate(angle) {
                 drawArc(
                     brush = Brush.sweepGradient(listOf(Color(0x00FFFFFF), Color.White)),
                     startAngle = 0f,
