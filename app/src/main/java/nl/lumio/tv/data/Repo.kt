@@ -1032,7 +1032,7 @@ object Repo {
             val next = eps.filter { it.season > s || (it.season == s && it.number > e) }.minWithOrNull(compareBy<Episode>({ it.season }, { it.number })) ?: continue
             withContext(Dispatchers.Main) {
                 if (continueWatching.none { it.title == title && it.key.startsWith("ep:") }) {
-                    continueWatching.add(0, WatchItem("ep:${next.id}", title, "S${next.season} · E${next.number}", next.url, o.s("image"), 0L, 1L, tmdb, next.season, next.episode))
+                    continueWatching.add(0, WatchItem("ep:${next.id}", title, "S${next.season} · E${next.number}", next.url, o.s("image"), 0L, 1L, tmdb, next.season, next.number))
                     persistProgress()
                 }
             }
