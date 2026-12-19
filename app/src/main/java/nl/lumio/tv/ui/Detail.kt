@@ -339,66 +339,46 @@ fun MovieDetailScreen(movie: Movie) {
     // Eerste scherm: achtergrond met logo, knoppen en info onderaan. Naar beneden scrollen toont cast en meer.
     Box(Modifier.fillMaxSize()) {
         BlurredBackdrop(meta?.backdrop ?: movie.poster, scrolled)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0x80585B7C), 0.5f to Color(0x26585B7C), 1f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 0.62f to Color(0x99252840), 1f to Color(0xF2252840))))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF2585B7C), 0.5f to Color(0xB3585B7C), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Color(0xFF1B1B1D).copy(alpha = dim)))
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
             item {
-                val rated = (meta?.rated?.takeIf { it != "-" && it.isNotBlank() } ?: meta?.cert?.takeIf { it != "-" && it.isNotBlank() })?.let { if (it.toIntOrNull() != null) "$it+" else it }
-                val infoLine = listOfNotNull(
-                    meta?.genres?.firstOrNull(),
-                    meta?.year ?: cleaned.year,
-                    meta?.runtime?.takeIf { it > 0 }?.let { if (it >= 60) "${it / 60} u ${it % 60} m" else "$it min" },
-                    rated,
-                ).joinToString("  •  ")
-                val logo = meta?.logo
-                Box(Modifier.fillParentMaxHeight().fillMaxWidth()) {
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = 67.dp, end = 67.dp, bottom = 40.dp)) {
-                        if (logo != null) {
-                            AsyncImage(
-                                model = logo,
-                                contentDescription = title,
-                                contentScale = ContentScale.Fit,
-                                alignment = Alignment.BottomStart,
-                                modifier = Modifier.width(340.dp).height(100.dp),
-                            )
-                        } else {
-                            Text(title, fontSize = 52.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 720.dp))
-                        }
-                        Row(Modifier.padding(top = 22.dp), verticalAlignment = Alignment.Top) {
-                            Column(Modifier.width(430.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (movie.id.startsWith("tmdb:")) {
-                                        Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D), modifier = Modifier.width(215.dp))
-                                    } else {
-                                        PlayButton(Modifier.width(215.dp).focusRequester(focus), label = if (resume != null) "Hervat" else "Afspelen", fillWidth = true, showIcon = false) {
-                                            playMovie(resume?.positionMs ?: 0L)
-                                        }
+                Box(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
+                    Column(Modifier.align(Alignment.TopStart).padding(start = 67.dp, top = 58.dp).width(780.dp)) {
+                        Text(title, fontSize = 40.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val yearLine = listOfNotNull(
+                            meta?.year ?: cleaned.year,
+                            meta?.runtime?.takeIf { it > 0 }?.let { "${it / 60} u, ${it % 60} m" },
+                            meta?.seasons?.let { if (it == 1) "1 seizoen" else "$it seizoenen" },
+                        ).joinToString("  ·  ")
+                        if (yearLine.isNotEmpty()) Text(yearLine, fontSize = 18.sp, color = Color(0xFFB4B8C8), modifier = Modifier.padding(top = 6.dp))
+                        Overview(overview) { showMore = true }
+                        InfoGrid(meta?.genres?.firstOrNull(), meta)
+                        Row(Modifier.padding(top = 29.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (movie.id.startsWith("tmdb:")) {
+                                Text("Niet beschikbaar in je playlist", fontSize = 20.sp, color = Color(0xFFFFB74D))
+                            } else {
+                                PlayButton(Modifier.focusRequester(focus), label = if (resume != null) "Hervat" else "Afspelen") {
+                                    playMovie(resume?.positionMs ?: 0L)
+                                }
+                            }
+                            FavButton("m:${movie.id}")
+                            meta?.tmdbId?.let { tid ->
+                                val seen = Repo.isWatchedMovie(tid)
+                                ActionPill(if (seen) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle, if (seen) "Bekeken" else "Bekeken?", seen) { Repo.setWatchedMovie(tid, !seen) }
+                            }
+                            if (trailer != null) {
+                                ActionPill(Icons.Outlined.VideoLibrary, "Trailer") {
+                                    runCatching {
+                                        Repo.appContext.startActivity(
+                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$trailer"))
+                                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
                                     }
-                                    FavButton("m:${movie.id}", Modifier.width(209.dp), 43.dp, true, true)
                                 }
-                                meta?.tmdbId?.let { tid ->
-                                    val seen = Repo.isWatchedMovie(tid)
-                                    ActionPill(
-                                        if (seen) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                                        if (seen) "Bekeken" else "Markeer als bekeken",
-                                        seen,
-                                        Modifier.width(430.dp),
-                                        40.dp,
-                                        true,
-                                        true,
-                                        false,
-                                        true,
-                                    ) { Repo.setWatchedMovie(tid, !seen) }
-                                }
-                            }
-                            Column(Modifier.padding(start = 40.dp).width(560.dp)) {
-                                if (infoLine.isNotEmpty()) Text(infoLine, fontSize = 19.sp, color = Color(0xFFE0E3EE))
-                                Overview(overview, 560.dp, 8.dp) { showMore = true }
                             }
                         }
-                        ScoresRow(meta)
-                    }
+                                            }
                 }
             }
             item {

@@ -162,30 +162,46 @@ fun GlassBackground() {
         if (wanted != null) kotlinx.coroutines.delay(450)
         shown = wanted
     }
-    Box(Modifier.fillMaxSize().background(Color(0xFF4A4E70))) {
-        // Kleurvlakken: één keer berekend en daarna alleen getekend.
-        Box(
-            Modifier.fillMaxSize().drawWithCache {
-                val a = Brush.radialGradient(listOf(Color(0xBF966EC8), Color.Transparent), center = Offset(size.width * 0.1f, size.height * 0.12f), radius = size.width * 0.5f)
-                val b = Brush.radialGradient(listOf(Color(0xA65A96E6), Color.Transparent), center = Offset(size.width * 0.9f, size.height * 0.18f), radius = size.width * 0.45f)
-                val c = Brush.radialGradient(listOf(Color(0x8CF0966E), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 1.0f), radius = size.width * 0.55f)
-                onDrawBehind { drawRect(a); drawRect(b); drawRect(c) }
-            },
+    // De kleurvlakken en de sluier worden één keer in een klein plaatje getekend en daarna uitgerekt: één vlak per beeld
+    // in plaats van vijf, en dat scheelt veel op een tv.
+    val base = androidx.compose.runtime.remember {
+        val w = 256
+        val h = 144
+        val bmp = androidx.compose.ui.graphics.ImageBitmap(w, h)
+        val cv = androidx.compose.ui.graphics.Canvas(bmp)
+        val p = androidx.compose.ui.graphics.Paint()
+        fun fill(c: Color) { p.shader = null; p.color = c; cv.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p) }
+        fun blob(cx: Float, cy: Float, r: Float, c: Color) {
+            p.shader = androidx.compose.ui.graphics.RadialGradientShader(Offset(cx, cy), r, listOf(c, Color.Transparent))
+            cv.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        }
+        fill(Color(0xFF4A4E70))
+        blob(w * 0.1f, h * 0.12f, w * 0.5f, Color(0xBF966EC8))
+        blob(w * 0.9f, h * 0.18f, w * 0.45f, Color(0xA65A96E6))
+        blob(w * 0.5f, h * 1.0f, w * 0.55f, Color(0x8CF0966E))
+        bmp
+    }
+    Box(Modifier.fillMaxSize()) {
+        androidx.compose.foundation.Image(
+            bitmap = base,
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
+            modifier = Modifier.fillMaxSize(),
         )
         Crossfade(targetState = shown, animationSpec = tween(500), label = "achtergrondbeeld") { u ->
             if (u != null) {
-                // Heel klein geladen en uitgerekt: dat is al vervaagd en vraagt veel minder van de tv dan echt vervagen.
                 AsyncImage(
                     // EXACT en een eigen cachesleutel: anders hergebruikt Coil het grote plaatje van de slide en is de achtergrond scherp.
                     model = ImageRequest.Builder(ctx).data(u).size(64, 36).precision(coil.size.Precision.EXACT).memoryCacheKey("achtergrond|$u").build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                    // De donkere sluier zit in dezelfde tekenronde als het plaatje.
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0x66282C48), androidx.compose.ui.graphics.BlendMode.SrcOver),
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
-        // Donkere sluier, zodat tekst en glas leesbaar blijven op lichte beelden.
-        Box(Modifier.fillMaxSize().background(Color(0x66282C48)))
     }
 }

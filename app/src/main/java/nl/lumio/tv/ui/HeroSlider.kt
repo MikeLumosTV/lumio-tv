@@ -80,7 +80,7 @@ private fun rememberSlides(): List<Slide> {
                 if (i < s.size) add(s[i])
                 i++
             }
-        }.take(6)
+        }.take(12)
         mixed.ifEmpty {
             (c.movies.filter { it.poster != null }.take(3).map { Slide(it, null) } + c.shows.filter { it.cover != null }.take(3).map { Slide(null, it) })
         }
@@ -93,7 +93,17 @@ private val TopPad = 110.dp
 
 @Composable
 fun HeroSlider() {
-    val slides = rememberSlides()
+    val all = rememberSlides()
+    // Zorg dat van alle kandidaten de TMDB-gegevens geladen worden.
+    LaunchedEffect(all) { all.forEach { runCatching { Repo.ensureMeta(it.isMovie, it.name) } } }
+    // Alleen slides tonen die compleet zijn: beschrijving, score en een groot beeld.
+    val slides = all.filter { sl ->
+        val m = Repo.metas[Repo.metaKey(sl.isMovie, sl.name)]
+        val ov = (m?.overview?.takeIf { it.isNotBlank() } ?: sl.plot).orEmpty()
+        val rt = m?.rating?.takeIf { it > 0 } ?: sl.rating
+        val img = m?.backdrop ?: sl.image
+        ov.isNotBlank() && rt > 0 && img != null
+    }.take(6)
     if (slides.isEmpty()) return
     var index by remember { mutableIntStateOf(0) }
     var focused by remember { mutableStateOf(false) }
@@ -161,56 +171,57 @@ private fun SlideContent(sl: Slide, pos: Int, total: Int, onPrev: () -> Unit, on
             // Boven iets donkerder voor menu en datum.
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x8C282C48), 0.18f to Color.Transparent)))
         }
-        Column(Modifier.padding(start = 72.dp, top = 190.dp).width(560.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 72.dp, bottom = 62.dp).width(560.dp)) {
             Text("AANBEVOLEN VOOR JOU", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE8C97A), letterSpacing = 2.sp)
             Text(title, fontSize = 48.sp, lineHeight = 54.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             if (line.isNotEmpty()) Text(line, fontSize = 16.sp, color = Color(0xFFE0E3EE), modifier = Modifier.padding(top = 8.dp))
             if (overview.isNotEmpty()) {
                 Text(overview, fontSize = 17.sp, lineHeight = 24.sp, color = Color(0xFFD4D8E6), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
             }
-        }
-        Row(
-            Modifier.align(Alignment.TopStart).padding(start = 72.dp, top = 392.dp).onFocusChanged { onFocus(it.hasFocus) },
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val open = { if (sl.movie != null) Nav.open(Overlay.MovieDetail(sl.movie)) else Nav.open(Overlay.ShowDetail(sl.show!!)) }
-            FocusSurface(
-                onClick = open,
-                modifier = Modifier.onPreviewKeyEvent {
-                    if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft) { onPrev(); true } else false
-                },
-                shape = RoundedCornerShape(22.dp),
-                container = Color.White,
-                focusedContainer = Color.White,
-                focusedContent = Color(0xFF2B2F4A),
-                focusedScale = 1.06f,
-                showBorder = false,
+        
+            Row(
+                Modifier.padding(top = 18.dp).onFocusChanged { onFocus(it.hasFocus) },
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(Modifier.height(43.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(PlayOutlineIcon, contentDescription = null, tint = Color(0xFF2B2F4A), modifier = Modifier.size(24.dp))
-                    Text("Afspelen", fontSize = 20.sp, fontWeight = FontWeight.Medium, color = Color(0xFF2B2F4A))
+                val open = { if (sl.movie != null) Nav.open(Overlay.MovieDetail(sl.movie)) else Nav.open(Overlay.ShowDetail(sl.show!!)) }
+                FocusSurface(
+                    onClick = open,
+                    modifier = Modifier.onPreviewKeyEvent {
+                        if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft) { onPrev(); true } else false
+                    },
+                    shape = RoundedCornerShape(22.dp),
+                    container = Color.White,
+                    focusedContainer = Color.White,
+                    focusedContent = Color(0xFF2B2F4A),
+                    focusedScale = 1.06f,
+                    showBorder = false,
+                ) {
+                    Row(Modifier.height(43.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(PlayOutlineIcon, contentDescription = null, tint = Color(0xFF2B2F4A), modifier = Modifier.size(24.dp))
+                        Text("Afspelen", fontSize = 20.sp, fontWeight = FontWeight.Medium, color = Color(0xFF2B2F4A))
+                    }
+                }
+                val fav = sl.favKey in Repo.favorites
+                FocusSurface(
+                    onClick = { Repo.toggleFav(sl.favKey) },
+                    modifier = Modifier.onPreviewKeyEvent {
+                        if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight) { onNext(); true } else false
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    container = Color(0x2EFFFFFF),
+                    focusedContainer = Color(0x66FFFFFF),
+                    focusedScale = 1.06f,
+                    showBorder = false,
+                ) {
+                    Row(Modifier.height(36.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(if (fav) "Favoriet" else "Favoriet maken", fontSize = 18.sp)
+                    }
                 }
             }
-            val fav = sl.favKey in Repo.favorites
-            FocusSurface(
-                onClick = { Repo.toggleFav(sl.favKey) },
-                modifier = Modifier.onPreviewKeyEvent {
-                    if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight) { onNext(); true } else false
-                },
-                shape = RoundedCornerShape(18.dp),
-                container = Color(0x2EFFFFFF),
-                focusedContainer = Color(0x66FFFFFF),
-                focusedScale = 1.06f,
-                showBorder = false,
-            ) {
-                Row(Modifier.height(36.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text(if (fav) "Favoriet" else "Favoriet maken", fontSize = 18.sp)
-                }
-            }
         }
-        Row(Modifier.align(Alignment.TopEnd).padding(end = 72.dp, top = 412.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.TopEnd).padding(end = 72.dp, top = 392.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             for (i in 0 until total) {
                 Box(
                     Modifier
