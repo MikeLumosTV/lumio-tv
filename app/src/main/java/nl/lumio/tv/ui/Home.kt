@@ -112,8 +112,11 @@ fun HomeScreen() {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var watchMenu by remember { mutableStateOf<WatchItem?>(null) }
     androidx.activity.compose.BackHandler(enabled = watchMenu != null) { watchMenu = null }
-    val atTop by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 120 } }
-    androidx.compose.runtime.SideEffect { Nav.heroAtTop = atTop; Nav.barHidden = !atTop }
+    // Menubalk: weg zodra je naar beneden scrolt, terug als je weer bovenaan bent. snapshotFlow volgt de scrollstand echt live.
+    LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 120 }
+            .collect { top -> Nav.heroAtTop = top; Nav.barHidden = !top }
+    }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Nav.heroAtTop = false; Nav.barHidden = false } }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(

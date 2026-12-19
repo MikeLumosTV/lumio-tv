@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.filled.Favorite
@@ -662,17 +664,23 @@ fun ShowDetailScreen(show: Show) {
                             extra == "similar" -> SimilarRow(emptyList(), similar)
                             error != null -> EmptyState(error.orEmpty())
                             eps == null -> EmptyState("Afleveringen laden…")
-                            else -> LazyRow(
+                            else -> {
+                            val seasonEps = eps.filter { it.season == season }
+                            val upcoming = remember(epMeta, seasonEps.size) { if (seasonEps.isEmpty()) null else upcomingEpisode(epMeta, seasonEps.maxOf { it.number }) }
+                            LazyRow(
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(horizontal = 67.dp, vertical = 14.dp),
                                 horizontalArrangement = Arrangement.spacedBy(26.dp),
                             ) {
-                                items(eps.filter { it.season == season }, key = { it.id }) { ep ->
+                                items(seasonEps, key = { it.id }) { ep ->
                                     val progress = Repo.continueWatching.firstOrNull { it.key == "ep:${ep.id}" }
                                     EpisodeCard(ep, epMeta[ep.number], progress?.let { it.positionMs.toFloat() / it.durationMs }, Repo.isWatchedEp(meta?.tmdbId, ep.season, ep.number)) {
                                         playEpisode(ep, progress?.positionMs ?: 0L)
                                     }
                                 }
+                                // De eerstvolgende aflevering die nog moet verschijnen, met datum en een tijdelijke achtergrond.
+                                upcoming?.let { (num, em) -> item(key = "upcoming") { UpcomingCard(num, em, meta?.backdrop) } }
+                            }
                             }
                         }
                     }
@@ -728,6 +736,58 @@ private fun EpisodeCard(ep: Episode, em: EpMeta?, progress: Float?, watched: Boo
             Text(overview, fontSize = 15.sp, color = MutedText, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
     }
+}
+
+/** Eerstvolgende aflevering (na de laatste in je playlist) waarvan de uitzenddatum vandaag of later is. */
+private fun upcomingEpisode(m: Map<Int, EpMeta>, lastNumber: Int): Pair<Int, EpMeta>? {
+    val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    return m.entries
+        .filter { it.key > lastNumber && !it.value.airDate.isNullOrBlank() && it.value.airDate.orEmpty() >= today }
+        .minByOrNull { it.key }
+        ?.let { it.key to it.value }
+}
+
+@Composable
+private fun UpcomingCard(num: Int, em: EpMeta, backdrop: String?) {
+    val nl = java.util.Locale("nl", "NL")
+    val parsed = remember(em.airDate) { try { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(em.airDate.orEmpty()) } catch (e: Exception) { null } }
+    val short = parsed?.let { java.text.SimpleDateFormat("EEE d MMM", nl).format(it).replaceFirstChar { c -> c.uppercase() } }.orEmpty()
+    val long = parsed?.let { java.text.SimpleDateFormat("EEEE d MMMM", nl).format(it) }
+    val name = em.name.ifBlank { null } ?: "Aflevering $num"
+    Column(Modifier.width(314.dp)) {
+        FocusSurface(
+            onClick = {},
+            modifier = Modifier.fillMaxWidth().height(176.dp),
+            shape = RoundedCornerShape(17.dp),
+            focusedScale = 1.04f,
+        ) {
+            AsyncImage(model = em.still ?: backdrop, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Color(0x99282C46)))
+            Box(
+                Modifier.fillMaxSize().androidx_dashed(),
+            )
+            Row(
+                Modifier.align(Alignment.TopStart).padding(14.dp).background(Color(0xD9141628), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(short, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 7.dp))
+            }
+        }
+        Text("$num. $name", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = Color(0xFFE8C97A), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        Text(if (long != null) "Verschijnt $long" else "Verschijnt binnenkort", fontSize = 14.sp, color = MutedText)
+        if (em.overview.isNotBlank()) {
+            Text(em.overview, fontSize = 15.sp, color = MutedText, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+}
+
+private fun Modifier.androidx_dashed(): Modifier = this.drawBehind {
+    drawRoundRect(
+        color = Color(0x99FFFFFF),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(17.dp.toPx()),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(18f, 12f))),
+    )
 }
 
 @Composable
