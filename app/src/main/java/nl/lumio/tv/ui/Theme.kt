@@ -151,6 +151,13 @@ fun LiveBackground(seed: String) {
  */
 @Composable
 fun GlassBackground() {
+    // Standaard: de vaste blauwe achtergrond. Het thema Frosted glass heeft de kleurvlakken met wazig beeld.
+    if (Repo.sget("theme", "blue") == "frosted_glass") FrostedBackground()
+    else Box(Modifier.fillMaxSize().background(Color(0xFF585B7C)))
+}
+
+@Composable
+private fun FrostedBackground() {
     val ctx = LocalContext.current
     // Op Start staat de slide al groot in beeld; daar blijft de achtergrond een rustig kleurverloop. Alleen Films en Series krijgen het wazige beeld.
     val onMedia = Nav.tab == NavTab.Films || Nav.tab == NavTab.Series
@@ -194,12 +201,12 @@ fun GlassBackground() {
             if (u != null) {
                 AsyncImage(
                     // EXACT en een eigen cachesleutel: anders hergebruikt Coil het grote plaatje van de slide en is de achtergrond scherp.
-                    model = ImageRequest.Builder(ctx).data(u).size(64, 36).precision(coil.size.Precision.EXACT).memoryCacheKey("achtergrond|$u").build(),
+                    model = ImageRequest.Builder(ctx).data(u).size(16, 9).precision(coil.size.Precision.EXACT).memoryCacheKey("achtergrond16|$u").build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
                     // De donkere sluier zit in dezelfde tekenronde als het plaatje.
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0x66282C48), androidx.compose.ui.graphics.BlendMode.SrcOver),
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xB3282C48), androidx.compose.ui.graphics.BlendMode.SrcOver),
                     modifier = Modifier.fillMaxSize(),
                 )
             }

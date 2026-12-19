@@ -108,14 +108,14 @@ fun SettingsScreen() {
     val back = { Nav.settingsPage = Parents[page] }
     // Hoofdscherm: links het merk met versie, rechts de lijst met rubrieken. Een rubriek opent over de volle breedte.
     if (page == null) {
-        Row(Modifier.fillMaxSize().padding(top = 96.dp, start = 64.dp, end = 64.dp)) {
+        Row(Modifier.fillMaxSize().padding(top = 136.dp, start = 64.dp, end = 64.dp)) {
             SettingsBrand(Modifier.weight(1f).fillMaxHeight())
             SettingsHub(Modifier.width(560.dp))
         }
         return
     }
     // Ook een rubriek houdt dezelfde indeling als het hoofdscherm: links het merk, rechts de inhoud.
-    Row(Modifier.fillMaxSize().padding(top = 96.dp, start = 64.dp, end = 64.dp)) {
+    Row(Modifier.fillMaxSize().padding(top = 136.dp, start = 64.dp, end = 64.dp)) {
         SettingsBrand(Modifier.weight(1f).fillMaxHeight())
         Box(Modifier.width(if (cur == "xtream" || cur == "m3u" || cur == "edit") 680.dp else 560.dp).fillMaxHeight()) {
         when (cur) {
@@ -536,7 +536,7 @@ private fun AppearancePage(back: () -> Unit) {
                 sPick("Tijdnotatie", "timefmt", "24", listOf("24" to "24-uurs (13:00)", "12" to "12-uurs (1:00 PM)")),
             )),
             SSection("THEMA'S", listOf(
-                SNav(Icons.Outlined.Palette, "Kleurthema", value = themeLabel(Repo.sget("theme", "frosted_dynamic"))) { Nav.settingsPage = "themes" },
+                SNav(Icons.Outlined.Palette, "Kleurthema", value = themeLabel(Repo.sget("theme", "blue"))) { Nav.settingsPage = "themes" },
             )),
             SSection("MENU EN INDELING", listOf(
                 SNav(Icons.Outlined.Tune, "Menu aanpassen") { Nav.open(Overlay.ManageRows("menu")) },
@@ -664,14 +664,15 @@ internal fun Field(label: String, value: String, password: Boolean = false, onCh
 
 /** Beschikbare thema's. Voeg hier later nieuwe toe: (sleutel, naam). */
 private val Themes = listOf(
-    "frosted_dynamic" to "Frosted glass",
+    "blue" to "Blauw (standaard)",
+    "frosted_glass" to "Frosted glass",
 )
 
-private fun themeLabel(k: String) = Themes.firstOrNull { it.first == k }?.second ?: "Frosted glass"
+private fun themeLabel(k: String) = Themes.firstOrNull { it.first == k }?.second ?: "Blauw (standaard)"
 
 @Composable
 private fun ThemesPage(back: () -> Unit) {
-    val cur = Repo.sget("theme", "frosted_dynamic").let { k -> if (Themes.any { it.first == k }) k else "frosted_dynamic" }
+    val cur = Repo.sget("theme", "blue").let { k -> if (Themes.any { it.first == k }) k else "blue" }
     SettingsPage(
         "Thema's", back,
         listOf(
